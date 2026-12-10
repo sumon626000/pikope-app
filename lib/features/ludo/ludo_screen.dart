@@ -352,6 +352,7 @@ class _LudoScreenState extends ConsumerState<LudoScreen>
                   mirror: mirror,
                   face: _c.diceFace,
                   rolling: active && _c.diceRolling,
+                  spin: active && _c.diceRolling ? _c.diceAngle : 0,
                   canRoll: active && _c.canRoll,
                   onRoll: _c.roll,
                   missed: p.missed,
@@ -427,6 +428,7 @@ class _SeatPanel extends StatelessWidget {
     required this.mirror,
     required this.face,
     required this.rolling,
+    this.spin = 0,
     required this.canRoll,
     required this.onRoll,
     required this.missed,
@@ -453,6 +455,7 @@ class _SeatPanel extends StatelessWidget {
   final bool mirror;
   final int face;
   final bool rolling;
+  final double spin;
   final bool canRoll;
   final VoidCallback onRoll;
   final int missed;
@@ -770,7 +773,7 @@ class _SeatPanel extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Transform.rotate(
-        angle: rolling ? (face - 3.5) * 0.35 : 0,
+        angle: rolling ? spin : 0,
         child: Container(
           width: 78,
           height: 78,

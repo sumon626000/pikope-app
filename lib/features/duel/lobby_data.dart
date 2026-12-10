@@ -11,14 +11,14 @@ enum DuelMode { billiard, eight, nine, ten, poker, ludo2, ludo4, carrom }
 extension DuelModeInfo on DuelMode {
   String get apiName => name;
   String get title => switch (this) {
-        DuelMode.billiard => 'BILLIARD',
-        DuelMode.eight => '8-BALL',
-        DuelMode.nine => '9-BALL',
-        DuelMode.ten => '10-BALL',
-        DuelMode.poker => 'BILLIARD POKER',
-        DuelMode.ludo2 || DuelMode.ludo4 => 'LUDO',
-        DuelMode.carrom => 'CARROM',
-      };
+    DuelMode.billiard => 'BILLIARD',
+    DuelMode.eight => '8-BALL',
+    DuelMode.nine => '9-BALL',
+    DuelMode.ten => '10-BALL',
+    DuelMode.poker => 'BILLIARD POKER',
+    DuelMode.ludo2 || DuelMode.ludo4 => 'LUDO',
+    DuelMode.carrom => 'CARROM',
+  };
   int get seats => this == DuelMode.poker || this == DuelMode.ludo4 ? 4 : 2;
 
   /// The server lobby only lists 'billiard' and 'poker' stakes; Ludo and
@@ -29,21 +29,22 @@ extension DuelModeInfo on DuelMode {
 
 /// API game key from a waiting room or challenge payload.
 DuelMode? duelModeFromApi(String game) => switch (game) {
-      'poker' => DuelMode.poker,
-      'eight' => DuelMode.eight,
-      'nine' => DuelMode.nine,
-      'ten' => DuelMode.ten,
-      'billiard' => DuelMode.billiard,
-      'ludo2' => DuelMode.ludo2,
-      'ludo4' => DuelMode.ludo4,
-      'carrom' => DuelMode.carrom,
-      _ => null,
-    };
+  'poker' => DuelMode.poker,
+  'eight' => DuelMode.eight,
+  'nine' => DuelMode.nine,
+  'ten' => DuelMode.ten,
+  'billiard' => DuelMode.billiard,
+  'ludo2' => DuelMode.ludo2,
+  'ludo4' => DuelMode.ludo4,
+  'carrom' => DuelMode.carrom,
+  _ => null,
+};
 
 int _asInt(Object? value, [int fallback = 0]) {
   if (value is int) return value;
   if (value is num) return value.round();
-  if (value is String) return int.tryParse(value) ?? double.tryParse(value)?.round() ?? fallback;
+  if (value is String)
+    return int.tryParse(value) ?? double.tryParse(value)?.round() ?? fallback;
   return fallback;
 }
 
@@ -77,16 +78,16 @@ class BetLevel {
   final int? maxPrize;
 
   factory BetLevel.fromJson(Map<String, dynamic> j) => BetLevel(
-        level: _asInt(j['level']),
-        name: (j['name'] as String?)?.trim() ?? '',
-        stake: _asInt(j['stake']),
-        fee: _asInt(j['fee']),
-        buyIn: _asInt(j['buyIn']),
-        players: _asInt(j['players']),
-        prize: j['prize'] == null ? null : _asInt(j['prize']),
-        minPrize: j['minPrize'] == null ? null : _asInt(j['minPrize']),
-        maxPrize: j['maxPrize'] == null ? null : _asInt(j['maxPrize']),
-      );
+    level: _asInt(j['level']),
+    name: (j['name'] as String?)?.trim() ?? '',
+    stake: _asInt(j['stake']),
+    fee: _asInt(j['fee']),
+    buyIn: _asInt(j['buyIn']),
+    players: _asInt(j['players']),
+    prize: j['prize'] == null ? null : _asInt(j['prize']),
+    minPrize: j['minPrize'] == null ? null : _asInt(j['minPrize']),
+    maxPrize: j['maxPrize'] == null ? null : _asInt(j['maxPrize']),
+  );
 }
 
 class CoinShopPack {
@@ -173,11 +174,13 @@ class CoinDepositConfig {
   factory CoinDepositConfig.fromJson(Map<String, dynamic> j) {
     final coinPerBdt = j['coinPerBdt'] as int? ?? 1;
     final bdtPerUsd = (j['bdtPerUsd'] as num?)?.toDouble() ?? 125.0;
-    final coinsPerUsd = j['coinsPerUsd'] as int? ??
+    final coinsPerUsd =
+        j['coinsPerUsd'] as int? ??
         (bdtPerUsd * coinPerBdt).round().clamp(1, 1000000);
     return CoinDepositConfig(
       enabled: j['enabled'] as bool? ?? false,
-      manualEnabled: j['manualEnabled'] as bool? ?? j['enabled'] as bool? ?? false,
+      manualEnabled:
+          j['manualEnabled'] as bool? ?? j['enabled'] as bool? ?? false,
       autoEnabled: j['autoEnabled'] as bool? ?? false,
       cryptoEnabled: j['cryptoEnabled'] as bool? ?? false,
       minBdt: j['minBdt'] as int? ?? 100,
@@ -189,8 +192,13 @@ class CoinDepositConfig {
       maxPendingPerUser: j['maxPendingPerUser'] as int? ?? 3,
       paymentType: j['paymentType'] as String? ?? 'personal',
       agents: [
-        for (final a in (j['agents'] as List? ?? const []).cast<Map<String, dynamic>>())
-          (id: a['id'] as String, label: a['label'] as String, number: a['number'] as String),
+        for (final a
+            in (j['agents'] as List? ?? const []).cast<Map<String, dynamic>>())
+          (
+            id: a['id'] as String,
+            label: a['label'] as String,
+            number: a['number'] as String,
+          ),
       ],
     );
   }
@@ -209,7 +217,8 @@ class CoinTransferConfig {
   final int minCoins;
   final int maxCoins;
 
-  factory CoinTransferConfig.fromJson(Map<String, dynamic> j) => CoinTransferConfig(
+  factory CoinTransferConfig.fromJson(Map<String, dynamic> j) =>
+      CoinTransferConfig(
         enabled: j['enabled'] as bool? ?? false,
         feePercent: j['feePercent'] as int? ?? 10,
         minCoins: j['minCoins'] as int? ?? 50,
@@ -243,7 +252,8 @@ class RedeemConfig {
   factory RedeemConfig.fromJson(Map<String, dynamic> j) {
     final coinPerBdt = j['coinPerBdt'] as int? ?? 1;
     final bdtPerUsd = (j['bdtPerUsd'] as num?)?.toDouble() ?? 125.0;
-    final coinsPerUsd = j['coinsPerUsd'] as int? ??
+    final coinsPerUsd =
+        j['coinsPerUsd'] as int? ??
         (bdtPerUsd * coinPerBdt).round().clamp(1, 1000000);
     return RedeemConfig(
       enabled: j['enabled'] as bool? ?? false,
@@ -255,7 +265,9 @@ class RedeemConfig {
       coinsPerUsd: coinsPerUsd,
       usdRateSource: j['usdRateSource'] as String? ?? 'fallback',
       providers: [
-        for (final p in (j['providers'] as List? ?? const []).cast<Map<String, dynamic>>())
+        for (final p
+            in (j['providers'] as List? ?? const [])
+                .cast<Map<String, dynamic>>())
           (id: p['id'] as String, label: p['label'] as String),
       ],
     );
@@ -263,19 +275,32 @@ class RedeemConfig {
 }
 
 class CoinShopInfo {
-  const CoinShopInfo({required this.globalDiscountPercent, required this.packs});
+  const CoinShopInfo({
+    required this.globalDiscountPercent,
+    required this.packs,
+  });
 
   final int globalDiscountPercent;
   final List<CoinShopPack> packs;
 
   factory CoinShopInfo.fromJson(Map<String, dynamic> j) => CoinShopInfo(
-        globalDiscountPercent: j['globalDiscountPercent'] as int? ?? 0,
-        packs: [for (final p in (j['packs'] as List? ?? const []).cast<Map<String, dynamic>>()) CoinShopPack.fromJson(p)],
-      );
+    globalDiscountPercent: j['globalDiscountPercent'] as int? ?? 0,
+    packs: [
+      for (final p
+          in (j['packs'] as List? ?? const []).cast<Map<String, dynamic>>())
+        CoinShopPack.fromJson(p),
+    ],
+  );
 }
 
 class CueOffer {
-  const CueOffer({required this.id, required this.name, required this.price, required this.currency, required this.owned});
+  const CueOffer({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.currency,
+    required this.owned,
+  });
 
   final String id;
   final String name;
@@ -284,22 +309,27 @@ class CueOffer {
   final bool owned;
 
   factory CueOffer.fromJson(Map<String, dynamic> j) => CueOffer(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        price: j['price'] as int,
-        currency: j['currency'] as String,
-        owned: j['owned'] as bool,
-      );
+    id: j['id'] as String,
+    name: j['name'] as String,
+    price: j['price'] as int,
+    currency: j['currency'] as String,
+    owned: j['owned'] as bool,
+  );
 }
 
 class CoinTutorialVideos {
-  const CoinTutorialVideos({required this.deposit, required this.redeem, required this.transfer});
+  const CoinTutorialVideos({
+    required this.deposit,
+    required this.redeem,
+    required this.transfer,
+  });
 
   final String deposit;
   final String redeem;
   final String transfer;
 
-  factory CoinTutorialVideos.fromJson(Map<String, dynamic>? j) => CoinTutorialVideos(
+  factory CoinTutorialVideos.fromJson(Map<String, dynamic>? j) =>
+      CoinTutorialVideos(
         deposit: j?['deposit'] as String? ?? '',
         redeem: j?['redeem'] as String? ?? '',
         transfer: j?['transfer'] as String? ?? '',
@@ -307,21 +337,30 @@ class CoinTutorialVideos {
 }
 
 class PushConfig {
-  const PushConfig({required this.enabled, required this.channelId, required this.channelName});
+  const PushConfig({
+    required this.enabled,
+    required this.channelId,
+    required this.channelName,
+  });
 
   final bool enabled;
   final String channelId;
   final String channelName;
 
   factory PushConfig.fromJson(Map<String, dynamic>? j) => PushConfig(
-        enabled: j?['enabled'] as bool? ?? false,
-        channelId: j?['channelId'] as String? ?? 'pikope_default',
-        channelName: j?['channelName'] as String? ?? 'PikoPe',
-      );
+    enabled: j?['enabled'] as bool? ?? false,
+    channelId: j?['channelId'] as String? ?? 'pikope_default',
+    channelName: j?['channelName'] as String? ?? 'PikoPe',
+  );
 }
 
 class DailyBonus {
-  const DailyBonus({required this.available, required this.day, required this.rewards, required this.secondsToNext});
+  const DailyBonus({
+    required this.available,
+    required this.day,
+    required this.rewards,
+    required this.secondsToNext,
+  });
 
   final bool available;
 
@@ -331,13 +370,14 @@ class DailyBonus {
   final int secondsToNext;
 
   factory DailyBonus.fromJson(Map<String, dynamic> j) => DailyBonus(
-        available: j['available'] as bool,
-        day: j['day'] as int,
-        rewards: [
-          for (final r in (j['rewards'] as List).cast<Map<String, dynamic>>()) (coins: r['coins'] as int, gems: r['gems'] as int),
-        ],
-        secondsToNext: j['secondsToNext'] as int,
-      );
+    available: j['available'] as bool,
+    day: j['day'] as int,
+    rewards: [
+      for (final r in (j['rewards'] as List).cast<Map<String, dynamic>>())
+        (coins: r['coins'] as int, gems: r['gems'] as int),
+    ],
+    secondsToNext: j['secondsToNext'] as int,
+  );
 }
 
 class LobbyData {
@@ -355,6 +395,8 @@ class LobbyData {
     required this.coinTutorials,
     required this.push,
     required this.fetchedAt,
+    this.dailyBonusEnabled = false,
+    this.liveBoard = const [],
   });
 
   final Map<String, List<BetLevel>> levels;
@@ -373,6 +415,12 @@ class LobbyData {
   final PushConfig push;
   final DateTime fetchedAt;
 
+  /// Admin switch. Off (the default) hides the claim ladder.
+  final bool dailyBonusEnabled;
+
+  /// Real win/loss rows from the last 24 hours. The live board fills the rest.
+  final List<({String name, bool won, String game})> liveBoard;
+
   static Map<String, Map<String, int>> _boardPricesFromJson(Object? raw) {
     if (raw is! Map) return const {};
     final out = <String, Map<String, int>>{};
@@ -389,7 +437,16 @@ class LobbyData {
   /// Stake ladder for browsing before sign-in (matches server economy defaults).
   static LobbyData browsePreview() {
     const stakes = [25, 50, 100, 300, 500, 1000, 5000, 10000];
-    const names = ['ROOKIE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND', 'ROYAL', 'LEGEND'];
+    const names = [
+      'ROOKIE',
+      'BRONZE',
+      'SILVER',
+      'GOLD',
+      'PLATINUM',
+      'DIAMOND',
+      'ROYAL',
+      'LEGEND',
+    ];
     const rakePercent = 10;
     const winPayoutPercent = 180;
 
@@ -416,11 +473,23 @@ class LobbyData {
       levels: {'billiard': ladder(poker: false), 'poker': ladder(poker: true)},
       online: 0,
       jackpot: const [3, 4, 8, 12, 100, 1000, 2500, 10000],
-      daily: const DailyBonus(available: false, day: 0, rewards: [], secondsToNext: 86400),
+      daily: const DailyBonus(
+        available: false,
+        day: 0,
+        rewards: [],
+        secondsToNext: 86400,
+      ),
       cues: const [],
       boardPrices: const {},
       coinShop: const CoinShopInfo(globalDiscountPercent: 0, packs: []),
-      redeem: const RedeemConfig(enabled: false, minCoins: 0, maxCoins: 0, maxPendingPerUser: 0, coinPerBdt: 1, providers: []),
+      redeem: const RedeemConfig(
+        enabled: false,
+        minCoins: 0,
+        maxCoins: 0,
+        maxPendingPerUser: 0,
+        coinPerBdt: 1,
+        providers: [],
+      ),
       coinDeposit: const CoinDepositConfig(
         enabled: false,
         manualEnabled: false,
@@ -433,34 +502,73 @@ class LobbyData {
         paymentType: 'personal',
         agents: [],
       ),
-      coinTransfer: const CoinTransferConfig(enabled: false, feePercent: 0, minCoins: 0, maxCoins: 0),
-      coinTutorials: const CoinTutorialVideos(deposit: '', redeem: '', transfer: ''),
-      push: const PushConfig(enabled: false, channelId: 'pikope_default', channelName: 'PikoPe'),
+      coinTransfer: const CoinTransferConfig(
+        enabled: false,
+        feePercent: 0,
+        minCoins: 0,
+        maxCoins: 0,
+      ),
+      coinTutorials: const CoinTutorialVideos(
+        deposit: '',
+        redeem: '',
+        transfer: '',
+      ),
+      push: const PushConfig(
+        enabled: false,
+        channelId: 'pikope_default',
+        channelName: 'PikoPe',
+      ),
       fetchedAt: DateTime.now(),
     );
   }
 
   factory LobbyData.fromJson(Map<String, dynamic> j) => LobbyData(
-        levels: {
-          for (final key in const ['billiard', 'poker'])
-            key: [
-              for (final l in ((j['levels'] as Map<String, dynamic>)[key] as List).cast<Map<String, dynamic>>())
-                BetLevel.fromJson(l),
-            ],
-        },
-        online: j['online'] as int,
-        jackpot: (j['jackpot'] as List).cast<int>(),
-        daily: DailyBonus.fromJson(j['daily'] as Map<String, dynamic>),
-        cues: [for (final c in (j['cues'] as List).cast<Map<String, dynamic>>()) CueOffer.fromJson(c)],
-        boardPrices: _boardPricesFromJson(j['boardPrices']),
-        coinShop: CoinShopInfo.fromJson(j['coinShop'] as Map<String, dynamic>? ?? const {'globalDiscountPercent': 0, 'packs': []}),
-        redeem: RedeemConfig.fromJson(j['redeem'] as Map<String, dynamic>? ?? const {'enabled': false}),
-        coinDeposit: CoinDepositConfig.fromJson(j['coinDeposit'] as Map<String, dynamic>? ?? const {'enabled': false}),
-        coinTransfer: CoinTransferConfig.fromJson(j['coinTransfer'] as Map<String, dynamic>? ?? const {'enabled': false}),
-        coinTutorials: CoinTutorialVideos.fromJson(j['coinTutorials'] as Map<String, dynamic>?),
-        push: PushConfig.fromJson(j['push'] as Map<String, dynamic>?),
-        fetchedAt: DateTime.now(),
-      );
+    levels: {
+      for (final key in const ['billiard', 'poker'])
+        key: [
+          for (final l
+              in ((j['levels'] as Map<String, dynamic>)[key] as List)
+                  .cast<Map<String, dynamic>>())
+            BetLevel.fromJson(l),
+        ],
+    },
+    online: j['online'] as int,
+    jackpot: (j['jackpot'] as List).cast<int>(),
+    daily: DailyBonus.fromJson(j['daily'] as Map<String, dynamic>),
+    dailyBonusEnabled: j['dailyBonusEnabled'] as bool? ?? false,
+    liveBoard: [
+      for (final raw in (j['liveBoard'] as List?) ?? const [])
+        if (raw is Map)
+          (
+            name: (raw['name'] ?? '').toString(),
+            won: raw['won'] == true || raw['won'] == 1,
+            game: (raw['game'] ?? '').toString(),
+          ),
+    ],
+    cues: [
+      for (final c in (j['cues'] as List).cast<Map<String, dynamic>>())
+        CueOffer.fromJson(c),
+    ],
+    boardPrices: _boardPricesFromJson(j['boardPrices']),
+    coinShop: CoinShopInfo.fromJson(
+      j['coinShop'] as Map<String, dynamic>? ??
+          const {'globalDiscountPercent': 0, 'packs': []},
+    ),
+    redeem: RedeemConfig.fromJson(
+      j['redeem'] as Map<String, dynamic>? ?? const {'enabled': false},
+    ),
+    coinDeposit: CoinDepositConfig.fromJson(
+      j['coinDeposit'] as Map<String, dynamic>? ?? const {'enabled': false},
+    ),
+    coinTransfer: CoinTransferConfig.fromJson(
+      j['coinTransfer'] as Map<String, dynamic>? ?? const {'enabled': false},
+    ),
+    coinTutorials: CoinTutorialVideos.fromJson(
+      j['coinTutorials'] as Map<String, dynamic>?,
+    ),
+    push: PushConfig.fromJson(j['push'] as Map<String, dynamic>?),
+    fetchedAt: DateTime.now(),
+  );
 }
 
 /// Wallet, bet levels, daily bonus and the cue shop, as the server has them.
@@ -523,12 +631,17 @@ class LobbyNotifier extends AsyncNotifier<LobbyData> {
   }
 
   Future<void> buyCue(String id) async {
-    _session.adopt((await _api.post('/cues/buy', {'id': id}))['user'] as Map<String, dynamic>);
+    _session.adopt(
+      (await _api.post('/cues/buy', {'id': id}))['user']
+          as Map<String, dynamic>,
+    );
     await refresh();
   }
 
   Future<void> equipCue(String id) async {
-    _session.adopt((await _api.post('/me/cue', {'id': id}))['user'] as Map<String, dynamic>);
+    _session.adopt(
+      (await _api.post('/me/cue', {'id': id}))['user'] as Map<String, dynamic>,
+    );
   }
 
   Future<int> buyCoinPack(String id) async {
@@ -539,4 +652,6 @@ class LobbyNotifier extends AsyncNotifier<LobbyData> {
   }
 }
 
-final lobbyProvider = AsyncNotifierProvider<LobbyNotifier, LobbyData>(LobbyNotifier.new);
+final lobbyProvider = AsyncNotifierProvider<LobbyNotifier, LobbyData>(
+  LobbyNotifier.new,
+);

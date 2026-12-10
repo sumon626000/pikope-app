@@ -54,7 +54,8 @@ class BetLevelScreen extends ConsumerStatefulWidget {
 }
 
 class _BetLevelScreenState extends ConsumerState<BetLevelScreen> {
-  static const _cardWidth = 760.0;
+  static const _cardWidth = 560.0;
+  static const _cardHeight = 820.0;
   PageController? _pages;
   int _selected = 0;
 
@@ -81,7 +82,7 @@ class _BetLevelScreenState extends ConsumerState<BetLevelScreen> {
     }
     return _pages = PageController(
       initialPage: _selected,
-      viewportFraction: _cardWidth * 0.78 / PortraitCanvas.width,
+      viewportFraction: _cardWidth * 0.88 / PortraitCanvas.width,
     );
   }
 
@@ -306,77 +307,7 @@ class _BetLevelScreenState extends ConsumerState<BetLevelScreen> {
                     weight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 18),
-                // Level chips, cheapest to richest.
-                SizedBox(
-                  height: 84,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 30),
-                    itemCount: levels.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 14),
-                    itemBuilder: (context, i) {
-                      final on = i == _selected;
-                      return GestureDetector(
-                        onTap: () {
-                          AudioService.tap();
-                          _pages?.animateToPage(
-                            i,
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOut,
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 30),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            gradient: on
-                                ? const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFFF9C64A),
-                                      Color(0xFFD08A10),
-                                    ],
-                                  )
-                                : const LinearGradient(
-                                    colors: [
-                                      Color(0xFF3E3456),
-                                      Color(0xFF342B4C),
-                                    ],
-                                  ),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                              color: Colors.white.withValues(
-                                alpha: on ? 0.75 : 0.2,
-                              ),
-                              width: on ? 2.5 : 1.5,
-                            ),
-                            boxShadow: on
-                                ? [
-                                    const BoxShadow(
-                                      color: Color(0x88F7C04A),
-                                      blurRadius: 14,
-                                      spreadRadius: 1,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Text(
-                            levels[i].displayName,
-                            style: pcText(
-                              30,
-                              color: on
-                                  ? Colors.white
-                                  : const Color(0xFFB3B4D9),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Expanded(
                   child: _Carousel(
                     controller: _controller(levels, coins),
@@ -384,6 +315,7 @@ class _BetLevelScreenState extends ConsumerState<BetLevelScreen> {
                     mode: widget.mode,
                     coins: coins,
                     cardWidth: _cardWidth,
+                    cardHeight: _cardHeight,
                     selected: _selected,
                     onSelect: (i) => setState(() => _selected = i),
                     onPlay: _play,
@@ -421,6 +353,7 @@ class _Carousel extends StatelessWidget {
     required this.mode,
     required this.coins,
     required this.cardWidth,
+    required this.cardHeight,
     required this.selected,
     required this.onSelect,
     required this.onPlay,
@@ -432,6 +365,7 @@ class _Carousel extends StatelessWidget {
   final DuelMode mode;
   final int coins;
   final double cardWidth;
+  final double cardHeight;
   final int selected;
   final ValueChanged<int> onSelect;
   final ValueChanged<BetLevel> onPlay;
@@ -439,7 +373,7 @@ class _Carousel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final step = cardWidth * 0.78;
+    final step = cardWidth * 0.88;
     return LayoutBuilder(
       builder: (context, c) => Stack(
         children: [
@@ -457,6 +391,9 @@ class _Carousel extends StatelessWidget {
                     ..sort(
                       (a, b) => (page - b).abs().compareTo((page - a).abs()),
                     );
+                  final h = c.maxHeight < cardHeight + 16
+                      ? c.maxHeight - 16
+                      : cardHeight;
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
@@ -466,8 +403,9 @@ class _Carousel extends StatelessWidget {
                               c.maxWidth / 2 -
                               cardWidth / 2 +
                               (i - page) * step,
-                          top: 8,
-                          bottom: 8,
+                          top: (c.maxHeight - h) / 2,
+                          height: h,
+                          width: cardWidth,
                           child: Builder(
                             builder: (context) {
                               final away = (page - i).abs().clamp(0.0, 2.0);
@@ -624,9 +562,13 @@ class _LevelCard extends ConsumerWidget {
     final board = carrom || ludo;
     String plain(int v) =>
         v >= 10000 ? formatCoins(v, compact: true) : formatCoins(v);
-    final winLine = poker
-        ? plain(level.maxPrize!)
-        : plain(level.prize ?? level.stake * mode.seats);
+    // Lobby prize is the admin 2-seat pot. More seats use the same payout rate.
+    final adminPrize = level.prize ?? 0;
+    final shownPrize = mode.seats <= 2
+        ? adminPrize
+        : adminPrize * mode.seats ~/ 2;
+    final winLine = poker ? plain(level.maxPrize ?? 0) : plain(shownPrize);
+    final seats = mode.seats;
     final skin = DemoData.tableSkins[(index + 2) % DemoData.tableSkins.length];
     final gold = active;
     final tierIdx = index.clamp(0, _cardTopActive.length - 1);
@@ -691,26 +633,26 @@ class _LevelCard extends ConsumerWidget {
                 Center(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
-                      board ? 50 : 28,
-                      board ? 48 : 28,
-                      board ? 50 : 28,
-                      90,
+                      board ? 36 : 20,
+                      board ? 36 : 20,
+                      board ? 36 : 20,
+                      64,
                     ),
                     child: FittedBox(
                       fit: BoxFit.contain,
                       child: board
                           ? (carrom
                                 ? SizedBox(
-                                    width: 560,
-                                    height: 560,
+                                    width: 360,
+                                    height: 360,
                                     child: CarromArt(
                                       transparent: true,
                                       themeIndex: tierIdx,
                                     ),
                                   )
                                 : SizedBox(
-                                    width: 560,
-                                    height: 560,
+                                    width: 360,
+                                    height: 360,
                                     child: LudoArt(
                                       transparent: true,
                                       themeIndex: tierIdx,
@@ -726,7 +668,7 @@ class _LevelCard extends ConsumerWidget {
                                   ),
                                 ],
                               ),
-                              child: TableArt(skin: skin, width: 620),
+                              child: TableArt(skin: skin, width: 420),
                             ),
                     ),
                   ),
@@ -760,7 +702,7 @@ class _LevelCard extends ConsumerWidget {
                       color: Colors.black.withValues(alpha: 0.52),
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: Text(titleCase(mode.title), style: pcText(26)),
+                    child: Text(titleCase(mode.title), style: pcText(22)),
                   ),
                 ),
                 // Top-right: info button
@@ -768,8 +710,8 @@ class _LevelCard extends ConsumerWidget {
                   top: 16,
                   right: 20,
                   child: Container(
-                    width: 54,
-                    height: 54,
+                    width: 40,
+                    height: 40,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
@@ -779,7 +721,7 @@ class _LevelCard extends ConsumerWidget {
                         width: 1.5,
                       ),
                     ),
-                    child: Text('i', style: pcText(30, shadow: false)),
+                    child: Text('i', style: pcText(22, shadow: false)),
                   ),
                 ),
                 // Bottom: venue / level name overlaid on art
@@ -792,7 +734,7 @@ class _LevelCard extends ConsumerWidget {
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: pcText(46),
+                    style: pcText(32),
                   ),
                 ),
               ],
@@ -800,38 +742,38 @@ class _LevelCard extends ConsumerWidget {
           ),
           // ── Prize band ──
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             color: Colors.black.withValues(alpha: 0.52),
             child: Row(
               children: [
                 Text(
                   '${titleCase(poker ? t.winUpTo : t.prize)}:',
-                  style: pcText(38, weight: FontWeight.w700),
+                  style: pcText(26, weight: FontWeight.w700),
                 ),
-                const SizedBox(width: 14),
-                Text(winLine, style: pcText(54, weight: FontWeight.w800)),
                 const SizedBox(width: 10),
-                const PikoCoinIcon(size: 60),
+                Text(winLine, style: pcText(34, weight: FontWeight.w800)),
+                const SizedBox(width: 8),
+                const PikoCoinIcon(size: 36),
               ],
             ),
           ),
           Container(height: 1.5, color: Colors.white.withValues(alpha: 0.12)),
           // ── Entry fee ──
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Row(
               children: [
                 Text(
                   '${titleCase(t.entryFee(level.buyIn).split(':').first)}:',
-                  style: pcText(34),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  plain(level.buyIn),
-                  style: pcText(40, weight: FontWeight.w700),
+                  style: pcText(24),
                 ),
                 const SizedBox(width: 8),
-                const PikoCoinIcon(size: 50),
+                Text(
+                  plain(level.buyIn),
+                  style: pcText(30, weight: FontWeight.w700),
+                ),
+                const SizedBox(width: 6),
+                const PikoCoinIcon(size: 32),
               ],
             ),
           ),
@@ -846,19 +788,19 @@ class _LevelCard extends ConsumerWidget {
           Container(height: 1.5, color: Colors.white.withValues(alpha: 0.1)),
           // ── Players + hint ──
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             color: Colors.black.withValues(alpha: 0.28),
             child: Row(
               children: [
                 Icon(
                   Icons.person_rounded,
                   color: Colors.white.withValues(alpha: 0.85),
-                  size: 40,
+                  size: 28,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Text(
-                  formatCoins(level.players),
-                  style: pcText(36, weight: FontWeight.w600),
+                  '$seats',
+                  style: pcText(26, weight: FontWeight.w600),
                 ),
                 const Spacer(),
                 if (active)
@@ -868,14 +810,14 @@ class _LevelCard extends ConsumerWidget {
                             Icon(
                               Icons.touch_app_rounded,
                               color: Colors.white.withValues(alpha: 0.8),
-                              size: 36,
+                              size: 26,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 4),
                             Text(
                               titleCase(
                                 challengeMode ? t.tapToChallenge : t.tapToPlay,
                               ),
-                              style: pcText(28),
+                              style: pcText(22),
                             ),
                           ],
                         )
@@ -884,12 +826,12 @@ class _LevelCard extends ConsumerWidget {
                             const Icon(
                               Icons.lock_rounded,
                               color: Color(0xFFFF8AA0),
-                              size: 34,
+                              size: 24,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 4),
                             Text(
                               titleCase(t.notEnoughBalance),
-                              style: pcText(26, color: const Color(0xFFFF8AA0)),
+                              style: pcText(20, color: const Color(0xFFFF8AA0)),
                             ),
                           ],
                         ),

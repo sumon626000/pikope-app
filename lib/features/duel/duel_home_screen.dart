@@ -35,6 +35,7 @@ import 'home_portrait_widgets.dart';
 import 'notices_screen.dart';
 import 'notifications_screen.dart';
 import 'refer_screen.dart';
+import 'live_board.dart';
 import 'lobby_data.dart';
 import 'pool_hub_screen.dart';
 import '../../l10n/strings.dart';
@@ -484,7 +485,10 @@ class _DuelHomeScreenState extends ConsumerState<DuelHomeScreen>
                           ],
                         ),
                       ),
-                      const Spacer(),
+                      if (active != null || (data?.dailyBonusEnabled ?? false))
+                        const Spacer()
+                      else
+                        const SizedBox(height: 16),
                       // --- the two hero games (Ludo first, then Pool)
                       Row(
                         children: [
@@ -591,151 +595,172 @@ class _DuelHomeScreenState extends ConsumerState<DuelHomeScreen>
                           ],
                         ),
                       ),
-                      const Spacer(flex: 2),
-                      // --- ladder panel (the reference's season pass): daily bonus,
-                      //     or the running match to rejoin
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: active != null
-                            ? HighlightPulse(
-                                highlightColor: DuelColors.gold,
-                                onTap: () {
-                                  AudioService.tap();
-                                  _rejoin(active);
-                                },
-                                child: HomeWideBanner(
-                                  width: 748,
-                                  height: 200,
-                                  title: t.matchInProgress,
-                                  icon: PulseBadge(
-                                    minScale: 0.94,
-                                    maxScale: 1.12,
-                                    child: const Icon(
-                                      Icons.play_circle_fill_rounded,
-                                      color: DuelColors.gold,
-                                      size: 48,
+                      if (active != null || (data?.dailyBonusEnabled ?? false))
+                        const Spacer(flex: 2),
+                      // Daily bonus when an admin turns it on, else the live
+                      // board fills the open space under the game tiles.
+                      if (active == null && !(data?.dailyBonusEnabled ?? false))
+                        Expanded(
+                          flex: 3,
+                          child: Padding(
+                            padding: EdgeInsets.only(top: roomy ? 18 : 12),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) => LiveBoard(
+                                width: PortraitCanvas.width - edge * 2,
+                                height: constraints.maxHeight,
+                                title: t.liveBoard,
+                                winLabel: t.liveWin,
+                                lossLabel: t.liveLoss,
+                                demoLabel: t.liveDemo,
+                                real: data?.liveBoard ?? const [],
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: active != null
+                              ? HighlightPulse(
+                                  highlightColor: DuelColors.gold,
+                                  onTap: () {
+                                    AudioService.tap();
+                                    _rejoin(active);
+                                  },
+                                  child: HomeWideBanner(
+                                    width: 748,
+                                    height: 200,
+                                    title: t.matchInProgress,
+                                    icon: PulseBadge(
+                                      minScale: 0.94,
+                                      maxScale: 1.12,
+                                      child: const Icon(
+                                        Icons.play_circle_fill_rounded,
+                                        color: DuelColors.gold,
+                                        size: 48,
+                                      ),
                                     ),
-                                  ),
-                                  rim: DuelColors.gold,
-                                  glow: true,
-                                  onTap: () => _rejoin(active),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            titleCase(t.rejoinMatch),
-                                            style: pcText(
-                                              44,
-                                              color: DuelColors.gold,
+                                    rim: DuelColors.gold,
+                                    glow: true,
+                                    onTap: () => _rejoin(active),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              titleCase(t.rejoinMatch),
+                                              style: pcText(
+                                                44,
+                                                color: DuelColors.gold,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      const Icon(
-                                        Icons.arrow_forward_rounded,
-                                        color: DuelColors.gold,
-                                        size: 56,
-                                      ),
-                                    ],
+                                        const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          color: DuelColors.gold,
+                                          size: 56,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              )
-                            : LadderPanel(
-                                width: 748,
-                                title: t.dailyBonus,
-                                timer: daily == null
-                                    ? Text(
-                                        lobbyError
-                                            ? titleCase(t.offline)
-                                            : '...',
-                                        style: pcText(
-                                          28,
-                                          color: lobbyError
-                                              ? DuelColors.red
-                                              : DesignColors.pcGold,
+                                )
+                              : LadderPanel(
+                                  width: 748,
+                                  title: t.dailyBonus,
+                                  timer: daily == null
+                                      ? Text(
+                                          lobbyError
+                                              ? titleCase(t.offline)
+                                              : '...',
+                                          style: pcText(
+                                            28,
+                                            color: lobbyError
+                                                ? DuelColors.red
+                                                : DesignColors.pcGold,
+                                          ),
+                                        )
+                                      : dailyReady
+                                      ? Text(
+                                          titleCase(t.claimNow),
+                                          style: pcText(
+                                            28,
+                                            color: const Color(0xFF4DF08A),
+                                          ),
+                                        )
+                                      : _Countdown(
+                                          from: data!.fetchedAt,
+                                          seconds: daily.secondsToNext,
+                                          size: 28,
+                                          color: DesignColors.pcGold,
                                         ),
-                                      )
-                                    : dailyReady
-                                    ? Text(
-                                        titleCase(t.claimNow),
-                                        style: pcText(
-                                          28,
-                                          color: const Color(0xFF4DF08A),
-                                        ),
-                                      )
-                                    : _Countdown(
-                                        from: data!.fetchedAt,
-                                        seconds: daily.secondsToNext,
-                                        size: 28,
-                                        color: DesignColors.pcGold,
-                                      ),
-                                boxes: [
-                                  if (daily == null || daily.rewards.isEmpty)
-                                    // Offline / loading: the ladder's shape with empty boxes.
-                                    for (var i = 0; i < 3; i++)
-                                      LadderBox(
-                                        art: const Opacity(
-                                          opacity: 0.45,
-                                          child: PikoCoinIcon(size: 62),
-                                        ),
-                                        count: '—',
-                                        caption: titleCase(t.dayLabel(i + 1)),
-                                      )
-                                  else
-                                    for (
-                                      var i = max(
-                                        0,
-                                        min(
-                                          daily.day,
-                                          daily.rewards.length - 3,
-                                        ),
-                                      );
-                                      i <
+                                  boxes: [
+                                    if (daily == null || daily.rewards.isEmpty)
+                                      // Offline / loading: the ladder's shape with empty boxes.
+                                      for (var i = 0; i < 3; i++)
+                                        LadderBox(
+                                          art: const Opacity(
+                                            opacity: 0.45,
+                                            child: PikoCoinIcon(size: 62),
+                                          ),
+                                          count: '—',
+                                          caption: titleCase(t.dayLabel(i + 1)),
+                                        )
+                                    else
+                                      for (
+                                        var i = max(
+                                          0,
                                           min(
-                                            daily.rewards.length,
-                                            max(
-                                                  0,
-                                                  min(
-                                                    daily.day,
-                                                    daily.rewards.length - 3,
-                                                  ),
-                                                ) +
-                                                3,
-                                          );
-                                      i++
-                                    )
-                                      LadderBox(
-                                        art: daily.rewards[i].gems > 0
-                                            ? const GemIcon(size: 62)
-                                            : const PikoCoinIcon(size: 62),
-                                        count: formatCoins(
-                                          daily.rewards[i].gems > 0
-                                              ? daily.rewards[i].gems
-                                              : daily.rewards[i].coins,
-                                          compact: true,
+                                            daily.day,
+                                            daily.rewards.length - 3,
+                                          ),
+                                        );
+                                        i <
+                                            min(
+                                              daily.rewards.length,
+                                              max(
+                                                    0,
+                                                    min(
+                                                      daily.day,
+                                                      daily.rewards.length - 3,
+                                                    ),
+                                                  ) +
+                                                  3,
+                                            );
+                                        i++
+                                      )
+                                        LadderBox(
+                                          art: daily.rewards[i].gems > 0
+                                              ? const GemIcon(size: 62)
+                                              : const PikoCoinIcon(size: 62),
+                                          count: formatCoins(
+                                            daily.rewards[i].gems > 0
+                                                ? daily.rewards[i].gems
+                                                : daily.rewards[i].coins,
+                                            compact: true,
+                                          ),
+                                          caption: titleCase(t.dayLabel(i + 1)),
+                                          highlight: daily.rewards[i].gems > 0,
+                                          done:
+                                              i < daily.day ||
+                                              (i == daily.day && !dailyReady),
                                         ),
-                                        caption: titleCase(t.dayLabel(i + 1)),
-                                        highlight: daily.rewards[i].gems > 0,
-                                        done:
-                                            i < daily.day ||
-                                            (i == daily.day && !dailyReady),
-                                      ),
-                                ],
-                                progress: daily == null || daily.rewards.isEmpty
-                                    ? 0
-                                    : (daily.day + (dailyReady ? 0 : 1)) /
-                                          daily.rewards.length,
-                                footnote: data == null
-                                    ? null
-                                    : '${titleCase(t.online)} ${formatCoins(data.online)}',
-                                onTap: data == null
-                                    ? _reload
-                                    : () => _daily(data.daily),
-                              ),
-                      ),
+                                  ],
+                                  progress:
+                                      daily == null || daily.rewards.isEmpty
+                                      ? 0
+                                      : (daily.day + (dailyReady ? 0 : 1)) /
+                                            daily.rewards.length,
+                                  footnote: data == null
+                                      ? null
+                                      : '${titleCase(t.online)} ${formatCoins(data.online)}',
+                                  onTap: data == null
+                                      ? _reload
+                                      : () => _daily(data.daily),
+                                ),
+                        ),
                       if (lobbyError)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
@@ -752,7 +777,12 @@ class _DuelHomeScreenState extends ConsumerState<DuelHomeScreen>
                             ),
                           ),
                         ),
-                      SizedBox(height: roomy ? 60 : 30),
+                      SizedBox(
+                        height:
+                            active != null || (data?.dailyBonusEnabled ?? false)
+                            ? (roomy ? 60 : 30)
+                            : 16,
+                      ),
                     ],
                   ),
                 ),

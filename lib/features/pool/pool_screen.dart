@@ -10,6 +10,7 @@ import '../../core/app_theme.dart';
 import '../../core/design/pool_city.dart';
 import '../../core/duel_ui.dart';
 import '../../core/orientation.dart';
+import '../../core/turn_life_dots.dart';
 import '../../core/widgets.dart';
 import '../../data/demo_data.dart';
 import '../../game/pool/pool_rules.dart';
@@ -31,7 +32,12 @@ import 'pool_controller.dart';
 
 /// Match screen for 9-Ball, 8-Ball and 10-Ball (two players).
 class PoolScreen extends ConsumerStatefulWidget {
-  const PoolScreen({super.key, required this.config, this.driver, this.intro = false});
+  const PoolScreen({
+    super.key,
+    required this.config,
+    this.driver,
+    this.intro = false,
+  });
 
   /// Show the "which game was drawn" reveal first (a match that just started).
   final bool intro;
@@ -45,7 +51,8 @@ class PoolScreen extends ConsumerStatefulWidget {
   ConsumerState<PoolScreen> createState() => _PoolScreenState();
 }
 
-class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProviderStateMixin {
+class _PoolScreenState extends ConsumerState<PoolScreen>
+    with SingleTickerProviderStateMixin {
   late final AudioService _audio;
   late final PoolController _c;
   late final Ticker _ticker;
@@ -122,8 +129,10 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
   static const _canvasW = PortraitGameCanvas.width;
   static const _rightColW = 118.0;
   static const _sidePad = 18.0;
+
   /// Landscape table art aspect (width / height) before portrait rotate.
-  static const _tableAspect = TableProjection.imageWidth / TableProjection.imageHeight;
+  static const _tableAspect =
+      TableProjection.imageWidth / TableProjection.imageHeight;
 
   @override
   void initState() {
@@ -131,7 +140,8 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
     _audio = ref.read(audioProvider);
     _audio.playGameplayMusic();
     final driver = widget.driver;
-    _c = PoolController(widget.config, _audio, link: driver)..addListener(_onChanged);
+    _c = PoolController(widget.config, _audio, link: driver)
+      ..addListener(_onChanged);
     if (driver != null) {
       driver
         ..onState = _c.applyRemote
@@ -146,8 +156,7 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
       final dt = (elapsed - _last).inMicroseconds / 1e6;
       _last = elapsed;
       if (!_paused) _c.tick(dt);
-    })
-      ..start();
+    })..start();
   }
 
   void _onChanged() {
@@ -169,7 +178,9 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
     final won = !_c.players[_c.state.winner!].isBot;
     _reward = null;
     if (ref.read(sessionProvider).signedIn) {
-      final game = AppGame.values.firstWhere((g) => g.poolGame == _c.state.game);
+      final game = AppGame.values.firstWhere(
+        (g) => g.poolGame == _c.state.game,
+      );
       session.reportBotMatch(game, won: won).catchError((_) {});
     } else {
       ref.read(settingsProvider.notifier).recordPractice(won: won);
@@ -192,7 +203,6 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
     navigator.pop();
   }
 
-
   /// Online: a fresh room for the same players.
   Future<void> _playAgain() async {
     final driver = widget.driver!;
@@ -200,7 +210,9 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
     final messenger = ScaffoldMessenger.of(context);
     try {
       final room = await driver.api.post('/rooms/${driver.roomId}/rematch');
-      navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => RoomScreen(room: room)));
+      navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => RoomScreen(room: room)),
+      );
     } on ApiException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
@@ -233,7 +245,8 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
           child: ColoredBox(
             color: const Color(0xFF140B2E),
             child: PortraitGameCanvas(
-              builder: (context, height) => _portraitTable(context, height, settings),
+              builder: (context, height) =>
+                  _portraitTable(context, height, settings),
             ),
           ),
         ),
@@ -243,21 +256,32 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
 
   /// Portrait stack: top seats + pot + ball slots, rotated table, right rail
   /// (spin/chat), bottom menu + power. Keeps existing PikoPe assets.
-  Widget _portraitTable(BuildContext context, double height, AppSettings settings) {
+  Widget _portraitTable(
+    BuildContext context,
+    double height,
+    AppSettings settings,
+  ) {
     final t = ref.watch(stringsProvider);
     final c = _c;
     final s = c.state;
     final over = s.phase == PoolPhase.gameOver;
-    final live = !over &&
+    final live =
+        !over &&
         !c.presenting &&
         (s.phase == PoolPhase.playerTurn ||
             s.phase == PoolPhase.shooting ||
             s.phase == PoolPhase.pushOutChoice);
 
-    // Compact clean HUD (ref: flat neon name bars + coin pot + ball trays).
-    const topHud = 200.0;
+    // Name + profile sit above the table. Leftover space stays under the table.
+    const barTop = 10.0;
+    const barH = 132.0;
+    const ballSize = 48.0;
+    final ballsTop = barTop + barH + 8;
+    final statusTop = ballsTop + ballSize + 8;
+    const statusH = 40.0;
+    final topHud = statusTop + statusH + 4;
     const bottomBar = 128.0;
-    const potW = 108.0;
+    const potW = 120.0;
     final rightColLeft = _canvasW - _rightColW - _sidePad;
     final tableAreaTop = topHud;
     final tableAreaBottom = height - bottomBar;
@@ -270,13 +294,22 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
       tableVisW = tableVisH / _tableAspect;
     }
     final tableLeft = _sidePad + ((rightColLeft - _sidePad) - tableVisW) / 2;
-    final tableTop = tableAreaTop + (tableAreaH - tableVisH) / 2;
+    final tableTop = tableAreaTop;
+    const powerH = 108.0;
+    const powerWidth = 560.0;
+    final areaLeft = _sidePad + 78 + 16;
+    final areaRight = _canvasW - _sidePad;
+    final powerLeft = areaLeft + (areaRight - areaLeft - powerWidth) / 2;
+    final gapTop = tableTop + tableVisH + 8;
+    final gap = height - gapTop - 12;
+    final powerTop = gapTop + (gap - powerH) / 2;
 
     final me = c.viewerIndex;
     final opp = 1 - me;
-    final cardW = (_canvasW - _sidePad * 2 - potW - 28) / 2;
-    final potCoins =
-        widget.config.bet.staked ? widget.config.bet.prize : settings.coins;
+    final cardW = (_canvasW - _sidePad * 2 - potW - 36) / 2;
+    final potCoins = widget.config.bet.staked
+        ? widget.config.bet.prize
+        : settings.coins;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -284,8 +317,9 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
         // ----- Top HUD: clean name bars + coin pot + ball trays -----
         Positioned(
           left: _sidePad,
-          top: 14,
+          top: barTop,
           width: cardW,
+          height: barH,
           child: _PortraitSeatCard(
             name: c.players[me].name,
             avatar: c.players[me].avatar,
@@ -299,8 +333,9 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
         ),
         Positioned(
           right: _sidePad,
-          top: 14,
+          top: barTop,
           width: cardW,
+          height: barH,
           child: _PortraitSeatCard(
             name: c.players[opp].name,
             avatar: c.players[opp].avatar,
@@ -314,13 +349,14 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
         ),
         Positioned(
           left: (_canvasW - potW) / 2,
-          top: 10,
+          top: barTop,
           width: potW,
+          height: barH,
           child: IgnorePointer(child: _PortraitPot(coins: potCoins)),
         ),
         Positioned(
           left: _sidePad,
-          top: 88,
+          top: ballsTop,
           width: cardW,
           child: IgnorePointer(
             child: _PortraitBallRow(controller: c, index: me, alignEnd: false),
@@ -328,7 +364,7 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
         ),
         Positioned(
           right: _sidePad,
-          top: 88,
+          top: ballsTop,
           width: cardW,
           child: IgnorePointer(
             child: _PortraitBallRow(controller: c, index: opp, alignEnd: true),
@@ -337,8 +373,8 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
         Positioned(
           left: _sidePad,
           right: _sidePad + _rightColW + 8,
-          top: 140,
-          height: 44,
+          top: statusTop,
+          height: statusH,
           child: IgnorePointer(
             child: Center(
               child: Text(
@@ -347,7 +383,7 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: AppText.label(
-                  22,
+                  28,
                   color: const Color(0xFFFFE27A),
                   weight: FontWeight.w900,
                 ),
@@ -369,7 +405,11 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.all(Radius.circular(28)),
                 boxShadow: [
-                  BoxShadow(color: Color(0xCC000000), blurRadius: 28, offset: Offset(0, 14)),
+                  BoxShadow(
+                    color: Color(0xCC000000),
+                    blurRadius: 28,
+                    offset: Offset(0, 14),
+                  ),
                 ],
               ),
             ),
@@ -386,7 +426,10 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
               // Pre-rotate landscape box: width = visual height, height = visual width.
               width: tableVisH,
               height: tableVisW,
-              child: TableView(controller: c, skin: DemoData.skin(settings.tableSkin)),
+              child: TableView(
+                controller: c,
+                skin: DemoData.skin(settings.tableSkin),
+              ),
             ),
           ),
         ),
@@ -427,7 +470,9 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
             width: tableVisW,
             height: tableVisH,
             child: IgnorePointer(
-              child: Center(child: BannerView(key: ValueKey(c.bannerId), banner: c.banner!)),
+              child: Center(
+                child: BannerView(key: ValueKey(c.bannerId), banner: c.banner!),
+              ),
             ),
           ),
 
@@ -470,42 +515,37 @@ class _PoolScreenState extends ConsumerState<PoolScreen> with SingleTickerProvid
           ),
         ),
 
-        // ----- Bottom: menu; power stands upright — pull tip (top) → down -----
+        // ----- Bottom-left: menu, power upright just above it -----
         Positioned(
           left: _sidePad,
           bottom: 28,
-          child: MenuTile(onTap: () => setState(() => _paused = true), size: 78),
+          child: MenuTile(
+            onTap: () => setState(() => _paused = true),
+            size: 78,
+          ),
         ),
         Positioned(
-          // Upright gauge left of the spin/chat column: tip at top, pull down.
-          right: _sidePad + _rightColW + 4,
-          bottom: 18,
-          width: 72,
-          height: 220,
+          // Wide gauge in the empty band under the table. Tip on the left.
+          left: powerLeft,
+          top: powerTop,
+          width: powerWidth,
+          height: powerH,
           child: FittedBox(
             fit: BoxFit.contain,
-            alignment: Alignment.bottomCenter,
-            child: PowerBar(controller: c, compact: true),
+            alignment: Alignment.center,
+            child: PowerBar(controller: c, compact: true, horizontal: true),
           ),
         ),
-        if (s.game.isRotation)
-          Positioned(
-            left: _sidePad,
-            right: _sidePad + _rightColW + 8,
-            bottom: bottomBar + 4,
-            child: IgnorePointer(child: _RackStrip(controller: c)),
-          ),
-
         if (_emoteMe != null)
           Positioned(
             left: _sidePad + 24,
-            top: 100,
+            top: tableTop + 16,
             child: IgnorePointer(child: _EmoteBubble(_emoteMe!)),
           ),
         if (_emoteOpp != null)
           Positioned(
             right: _sidePad + 24,
-            top: 100,
+            top: tableTop + 16,
             child: IgnorePointer(child: _EmoteBubble(_emoteOpp!)),
           ),
 
@@ -601,38 +641,89 @@ class _PortraitSeatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const photo = 104.0;
     final avatarChip = SizedBox(
-      width: 48,
-      height: 48,
-      child: AvatarSeat(
-        name: name,
-        avatar: avatar,
-        isCurrent: active,
-        isWinner: false,
-        clock: clock,
-        shotSeconds: shotSeconds,
-        size: 48,
-        nameSide: NameSide.hidden,
-        turnMisses: missed,
+      width: photo,
+      height: photo,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          FramedTile(
+            size: photo,
+            frameColor: active ? const Color(0xFF1F4D2A) : AppColors.frame,
+            glow: active,
+            child: AvatarImage(avatar, size: photo),
+          ),
+          if (active)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 4,
+              child: Center(
+                child: RepaintBoundary(
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: clock,
+                    builder: (_, left, _) {
+                      final low =
+                          shotSeconds <= 0 || left / shotSeconds <= 0.25;
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: low ? AppColors.danger : AppColors.active,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '${left.ceil()}',
+                          style: AppText.label(
+                            20,
+                            color: Colors.black,
+                            weight: FontWeight.w900,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
     final label = Expanded(
-      child: Text(
-        name.toUpperCase(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textAlign: you ? TextAlign.left : TextAlign.right,
-        style: AppText.label(22, weight: FontWeight.w800, color: Colors.white),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: you
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.end,
+        children: [
+          Text(
+            name.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: you ? TextAlign.left : TextAlign.right,
+            style: AppText.label(
+              40,
+              weight: FontWeight.w900,
+              color: Colors.white,
+            ),
+          ),
+          if (missed != null) ...[
+            const SizedBox(height: 6),
+            TurnLifeDots(missed: missed!, size: 12),
+          ],
+        ],
       ),
     );
     return IgnorePointer(
       child: Container(
-        height: 64,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: const Color(0xF0140E32),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: accent.withValues(alpha: 0.95), width: 1.8),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: accent.withValues(alpha: 0.95), width: 2),
           boxShadow: [
             BoxShadow(
               color: accent.withValues(alpha: active ? 0.55 : 0.28),
@@ -648,8 +739,8 @@ class _PortraitSeatCard extends StatelessWidget {
         ),
         child: Row(
           children: you
-              ? [avatarChip, const SizedBox(width: 10), label]
-              : [label, const SizedBox(width: 10), avatarChip],
+              ? [avatarChip, const SizedBox(width: 12), label]
+              : [label, const SizedBox(width: 12), avatarChip],
         ),
       ),
     );
@@ -665,18 +756,13 @@ class _PortraitPot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
         color: const Color(0xF0140E32),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFF9AA3F5), width: 1.8),
         boxShadow: const [
-          BoxShadow(
-            color: Color(0x669AA3F5),
-            blurRadius: 10,
-            spreadRadius: 0,
-          ),
+          BoxShadow(color: Color(0x669AA3F5), blurRadius: 10, spreadRadius: 0),
           BoxShadow(
             color: Color(0x66000000),
             blurRadius: 6,
@@ -687,13 +773,17 @@ class _PortraitPot extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const PikoCoinIcon(size: 30),
-          const SizedBox(height: 2),
+          const PikoCoinIcon(size: 40),
+          const SizedBox(height: 6),
           Text(
             formatCoins(coins),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppText.label(20, color: AppColors.gold, weight: FontWeight.w900),
+            style: AppText.label(
+              26,
+              color: AppColors.gold,
+              weight: FontWeight.w900,
+            ),
           ),
         ],
       ),
@@ -732,15 +822,33 @@ class _PortraitBallRow extends StatelessWidget {
           for (var b = 1; b <= 15; b++)
             if (PoolRules.groupOf(b) == group) b,
         ];
-        balls = [for (final b in mine) _TrayBall(b, gone: !onTable.contains(b))];
+        balls = [
+          for (final b in mine) _TrayBall(b, gone: !onTable.contains(b)),
+        ];
       }
+    } else if (!alignEnd && game.isRotation) {
+      final lowest = onTable.isEmpty
+          ? null
+          : onTable.reduce((a, b) => a < b ? a : b);
+      balls = [
+        for (var b = 1; b <= game.ballCount; b++)
+          _TrayBall(
+            b,
+            gone: !onTable.contains(b),
+            next: b == lowest,
+          ),
+      ];
     } else {
       return Text(
         'POCKETED ${p.ballsPocketed} · FOULS ${p.fouls}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: alignEnd ? TextAlign.right : TextAlign.left,
-        style: AppText.label(18, color: AppColors.textDim, weight: FontWeight.w700),
+        style: AppText.label(
+          22,
+          color: AppColors.textDim,
+          weight: FontWeight.w700,
+        ),
       );
     }
     return FittedBox(
@@ -776,10 +884,18 @@ class _ChatButton extends StatelessWidget {
           ),
           border: Border.all(color: const Color(0xFF8E96F0), width: 2),
           boxShadow: const [
-            BoxShadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 4)),
+            BoxShadow(
+              color: Color(0x99000000),
+              blurRadius: 8,
+              offset: Offset(0, 4),
+            ),
           ],
         ),
-        child: const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 44),
+        child: const Icon(
+          Icons.chat_bubble_rounded,
+          color: Colors.white,
+          size: 44,
+        ),
       ),
     );
   }
@@ -790,24 +906,30 @@ class _TrayBall extends StatelessWidget {
     this.number, {
     required this.gone,
     this.empty = false,
+    this.next = false,
   });
 
   final int number;
   final bool gone;
   final bool empty;
+  final bool next;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(right: 3),
-      width: 34,
-      height: 34,
+      margin: const EdgeInsets.only(right: 5),
+      width: 48,
+      height: 48,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: empty ? const Color(0x44221852) : null,
         border: Border.all(
-          color: empty ? const Color(0x668E96F0) : Colors.transparent,
-          width: 1.5,
+          color: next
+              ? AppColors.gold
+              : empty
+              ? const Color(0x668E96F0)
+              : Colors.transparent,
+          width: next ? 3 : 1.5,
         ),
       ),
       child: empty
@@ -815,9 +937,13 @@ class _TrayBall extends StatelessWidget {
           : Stack(
               alignment: Alignment.center,
               children: [
-                BallIcon(number, size: 30, opacity: gone ? 0.28 : 1),
+                BallIcon(number, size: 44, opacity: gone ? 0.28 : 1),
                 if (gone)
-                  const Icon(Icons.check_rounded, color: Color(0xFF3DFF8A), size: 20),
+                  const Icon(
+                    Icons.check_rounded,
+                    color: Color(0xFF3DFF8A),
+                    size: 20,
+                  ),
               ],
             ),
     );
@@ -839,62 +965,35 @@ class _EmoteBubble extends StatelessWidget {
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutBack,
-      builder: (_, t, child) =>
-          Transform.scale(scale: t.clamp(0.0, 1.0), alignment: Alignment.topLeft, child: child),
+      builder: (_, t, child) => Transform.scale(
+        scale: t.clamp(0.0, 1.0),
+        alignment: Alignment.topLeft,
+        child: child,
+      ),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: emoji ? 16 : 22, vertical: 12),
+        padding: EdgeInsets.symmetric(
+          horizontal: emoji ? 16 : 22,
+          vertical: 12,
+        ),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(18),
-          boxShadow: const [BoxShadow(color: Color(0x88000000), blurRadius: 10, offset: Offset(0, 4))],
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x88000000),
+              blurRadius: 10,
+              offset: Offset(0, 4),
+            ),
+          ],
         ),
         child: Text(
           text,
-          style: TextStyle(fontSize: emoji ? 40 : 26, fontWeight: FontWeight.w900, color: const Color(0xFF17123A)),
-        ),
-      ),
-    );
-  }
-}
-
-/// Rotation games: every ball of the rack, the next one to hit ringed.
-class _RackStrip extends ConsumerWidget {
-  const _RackStrip({required this.controller});
-
-  final PoolController controller;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = ref.watch(stringsProvider);
-    final c = controller;
-    final game = c.state.game;
-    final onTable = c.onTable;
-    final lowest = onTable.isEmpty ? null : onTable.reduce((a, b) => a < b ? a : b);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-      decoration: panelDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(t.lowestFirstWins(game.moneyBall), style: AppText.label(13, color: AppColors.textDim)),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (var b = 1; b <= game.ballCount; b++)
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: b == lowest ? AppColors.gold : Colors.transparent, width: 3),
-                  ),
-                  child: BallIcon(b, size: 40, opacity: onTable.contains(b) ? 1 : 0.25),
-                ),
-            ],
+          style: TextStyle(
+            fontSize: emoji ? 40 : 26,
+            fontWeight: FontWeight.w900,
+            color: const Color(0xFF17123A),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -934,14 +1033,21 @@ class _PoolGameOver extends ConsumerWidget {
       PoolGame.tenBall => t.tenBallTitle,
     };
     final winner = c.players[c.state.winner!];
-    Widget cell(String text, {int flex = 10, Color color = AppColors.text, bool left = false}) => Expanded(
-          flex: flex,
-          child: Text(text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: left ? TextAlign.left : TextAlign.center,
-              style: AppText.label(18, color: color)),
-        );
+    Widget cell(
+      String text, {
+      int flex = 10,
+      Color color = AppColors.text,
+      bool left = false,
+    }) => Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: left ? TextAlign.left : TextAlign.center,
+        style: AppText.label(18, color: color),
+      ),
+    );
     return Scrim(
       confetti: true,
       child: OverlayPanel(
@@ -963,47 +1069,87 @@ class _PoolGameOver extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        const Icon(Icons.emoji_events_rounded, color: AppColors.gold, size: 44),
-                        const SizedBox(width: 10),
-                        Text(t.winnerGame(gameTitle), style: AppText.label(24, color: AppColors.gold)),
-                      ]),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.emoji_events_rounded,
+                            color: AppColors.gold,
+                            size: 44,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            t.winnerGame(gameTitle),
+                            style: AppText.label(24, color: AppColors.gold),
+                          ),
+                        ],
+                      ),
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(winner.name.toUpperCase(), style: AppText.label(46, weight: FontWeight.w900)),
+                        child: Text(
+                          winner.name.toUpperCase(),
+                          style: AppText.label(46, weight: FontWeight.w900),
+                        ),
                       ),
-                      Text(_reason(c), style: AppText.label(17, color: AppColors.textDim)),
-                      if (reward != null && reward! > 0) Text('+${formatPicoCoins(reward!)}', style: AppText.label(20, color: AppColors.gold)),
+                      Text(
+                        _reason(c),
+                        style: AppText.label(17, color: AppColors.textDim),
+                      ),
+                      if (reward != null && reward! > 0)
+                        Text(
+                          '+${formatPicoCoins(reward!)}',
+                          style: AppText.label(20, color: AppColors.gold),
+                        ),
                     ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 22),
-            Row(children: [
-              cell(t.playerCol, flex: 22, color: AppColors.textDim, left: true),
-              cell(t.shotsCol, color: AppColors.textDim),
-              cell(t.ballsCol, color: AppColors.textDim),
-              cell(t.foulsCol, color: AppColors.textDim),
-            ]),
+            Row(
+              children: [
+                cell(
+                  t.playerCol,
+                  flex: 22,
+                  color: AppColors.textDim,
+                  left: true,
+                ),
+                cell(t.shotsCol, color: AppColors.textDim),
+                cell(t.ballsCol, color: AppColors.textDim),
+                cell(t.foulsCol, color: AppColors.textDim),
+              ],
+            ),
             const Divider(color: AppColors.frame, height: 18),
             for (var i = 0; i < 2; i++)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(children: [
-                  cell(c.players[i].name.toUpperCase(),
-                      flex: 22, left: true, color: i == c.state.winner ? AppColors.gold : AppColors.text),
-                  cell('${c.players[i].shots}'),
-                  cell('${c.players[i].ballsPocketed}'),
-                  cell('${c.players[i].fouls}'),
-                ]),
+                child: Row(
+                  children: [
+                    cell(
+                      c.players[i].name.toUpperCase(),
+                      flex: 22,
+                      left: true,
+                      color: i == c.state.winner
+                          ? AppColors.gold
+                          : AppColors.text,
+                    ),
+                    cell('${c.players[i].shots}'),
+                    cell('${c.players[i].ballsPocketed}'),
+                    cell('${c.players[i].fouls}'),
+                  ],
+                ),
               ),
             const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (onRematch != null) ...[
-                  GameButton(label: rematchLabel ?? t.rematch, icon: Icons.replay_rounded, width: 300, onPressed: onRematch),
+                  GameButton(
+                    label: rematchLabel ?? t.rematch,
+                    icon: Icons.replay_rounded,
+                    width: 300,
+                    onPressed: onRematch,
+                  ),
                   const SizedBox(width: 24),
                 ],
                 GameButton(

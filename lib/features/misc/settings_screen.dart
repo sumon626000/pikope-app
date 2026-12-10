@@ -17,6 +17,7 @@ import '../../core/env.dart';
 import '../../data/api_client.dart';
 import '../online/session.dart';
 import '../duel/duel_chrome.dart';
+import '../duel/refer_screen.dart';
 import '../start/loading_screen.dart';
 import 'legal_screen.dart';
 import 'page_frame.dart';
@@ -32,12 +33,9 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _name;
-  final _invite = TextEditingController();
   bool _uploading = false;
   bool _savingName = false;
-  bool _applying = false;
-  Map<String, dynamic>? _referral;
-  String? _inviteError;
+  bool _editing = false;
   String _facebook = '';
   String _telegram = '';
   Map<String, dynamic>? _matchStats;
@@ -48,7 +46,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.initState();
     _name = TextEditingController(text: ref.read(settingsProvider).name);
     if (Env.hasBackend) {
-      _loadReferral();
       _loadSupport();
       _loadMatchStats();
     }
@@ -111,42 +108,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _loadReferral() async {
-    try {
-      if (!await ref.read(sessionProvider.notifier).tryRestoreExistingSession())
-        return;
-      final info = await ref.read(apiProvider)!.get('/referral');
-      if (mounted) setState(() => _referral = info);
-    } catch (_) {
-      // The rest of settings still works if the invite card cannot load.
-    }
-  }
-
-  Future<void> _applyInvite() async {
-    if (!RegExp(r'^\d{6}$').hasMatch(_invite.text.trim())) return;
-    setState(() {
-      _applying = true;
-      _inviteError = null;
-    });
-    try {
-      if (!await ref.read(sessionProvider.notifier).tryRestoreExistingSession())
-        return;
-      await ref.read(apiProvider)!.post('/referral/apply', {
-        'code': _invite.text.trim(),
-      });
-      final info = await ref.read(apiProvider)!.get('/referral');
-      if (mounted) setState(() => _referral = info);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _inviteError = e.message);
-    } finally {
-      if (mounted) setState(() => _applying = false);
-    }
-  }
-
   @override
   void dispose() {
     _name.dispose();
-    _invite.dispose();
     super.dispose();
   }
 
@@ -230,6 +194,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     if (!Env.hasBackend) {
       ref.read(settingsProvider.notifier).update((s) => s.copyWith(name: name));
+      if (mounted) setState(() => _editing = false);
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(t.nameSaved)));
@@ -239,6 +204,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     try {
       await ref.read(sessionProvider.notifier).saveDisplayName(name);
       if (mounted) {
+        setState(() => _editing = false);
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(t.nameSaved)));
@@ -287,135 +253,74 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _cardDivider() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Divider(
-      height: 1,
-      color: DuelColors.rimLight.withValues(alpha: 0.32),
-    ),
-  );
-
-  Widget _prefInline(String label, Widget control, {required bool stack}) {
+  /// Two-option rows sit on one line. Longer choices drop under the label.
+  Widget _choice(String label, Widget control, {required bool inline}) {
     final title = Text(
       titleCase(label),
-      style: pcText(14, color: const Color(0xFFD9D2FF)),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: pcText(15, color: const Color(0xFFE8E4FF)),
     );
-    if (stack) {
+    if (!inline) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [title, const SizedBox(height: 5), control],
+        children: [title, const SizedBox(height: 6), control],
       );
     }
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(flex: 2, child: title),
-        const SizedBox(width: 8),
-        Expanded(flex: 3, child: control),
+        Expanded(child: title),
+        const SizedBox(width: 10),
+        SizedBox(width: 148, child: control),
       ],
     );
   }
 
-  Widget _compactLink({
-    required String label,
-    required IconData icon,
-    required Color accent,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: accent.withValues(alpha: 0.1),
-            border: Border.all(color: accent.withValues(alpha: 0.35)),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: accent, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.label(13, weight: FontWeight.w800),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: DuelColors.dim.withValues(alpha: 0.8),
-              ),
-            ],
-          ),
-        ),
+  Widget _onOff(String label, bool value, ValueChanged<bool> onChanged) {
+    final t = ref.read(stringsProvider);
+    return _choice(
+      label,
+      ChoiceRow<bool>(
+        mini: true,
+        options: {true: t.on, false: t.off},
+        value: value,
+        onChanged: onChanged,
       ),
+      inline: true,
     );
   }
 
-  Widget _challengeChip(
-    String label,
-    bool value,
-    ValueChanged<bool> onChanged, {
-    bool stacked = false,
+  Widget _plainRow({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+    Color color = const Color(0xFFE8E4FF),
   }) {
-    if (stacked) {
-      // Reference style: label over an ON / OFF bar.
-      final t = ref.read(stringsProvider);
-      return _prefInline(
-        label,
-        ChoiceRow<bool>(mini: true, options: {true: t.on, false: t.off}, value: value, onChanged: onChanged),
-        stack: true,
-      );
-    }
-    final chip = Container(
-      width: stacked ? double.infinity : null,
-      padding: const EdgeInsets.symmetric(
-        horizontal: DesignSpacing.x2,
-        vertical: DesignSpacing.x2,
-      ),
-      decoration: BoxDecoration(
-        color: value
-            ? AppColors.active.withValues(alpha: 0.12)
-            : AppColors.backgroundAlt.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(DesignRadii.sm),
-        border: Border.all(
-          color: value ? AppColors.active : AppColors.frame,
-          width: value ? 1.5 : 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.label(
-                13,
-                weight: FontWeight.w800,
-                color: value ? AppColors.gold : AppColors.text,
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          children: [
+            Icon(icon, size: 22, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                titleCase(label),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: pcText(15, color: color),
               ),
             ),
-          ),
-          Transform.scale(
-            scale: 0.88,
-            child: Switch.adaptive(
-              value: value,
-              activeTrackColor: AppColors.gold.withValues(alpha: 0.45),
-              activeThumbColor: AppColors.gold,
-              onChanged: onChanged,
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 22,
+              color: color.withValues(alpha: 0.65),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
-    return stacked ? chip : Expanded(child: chip);
   }
 
   Future<void> _setChallengeFamily(ChallengeFamily family, bool on) async {
@@ -556,185 +461,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _supportLinksGrid(
-    BuildContext context, {
-    required String facebook,
-    required String telegram,
-  }) {
-    final t = ref.watch(stringsProvider);
-    final nav = Navigator.of(context);
-    final links = <Widget>[
-      _compactLink(
-        label: t.facebookSupport,
-        icon: Icons.facebook_rounded,
-        accent: const Color(0xFF1877F2),
-        onTap: () => _openSupport(facebook),
-      ),
-      _compactLink(
-        label: t.telegramSupport,
-        icon: Icons.send_rounded,
-        accent: const Color(0xFF229ED9),
-        onTap: () => _openSupport(telegram),
-      ),
-      _compactLink(
-        label: t.privacy,
-        icon: Icons.privacy_tip_outlined,
-        accent: DuelColors.blue,
-        onTap: () => nav.push(
-          MaterialPageRoute<void>(
-            builder: (_) => const LegalScreen(doc: LegalDoc.privacy),
-          ),
-        ),
-      ),
-      _compactLink(
-        label: t.terms,
-        icon: Icons.description_outlined,
-        accent: DuelColors.silver,
-        onTap: () => nav.push(
-          MaterialPageRoute<void>(
-            builder: (_) => const LegalScreen(doc: LegalDoc.terms),
-          ),
-        ),
-      ),
-      _compactLink(
-        label: t.conditions,
-        icon: Icons.gavel_rounded,
-        accent: DuelColors.silver,
-        onTap: () => nav.push(
-          MaterialPageRoute<void>(
-            builder: (_) => const LegalScreen(doc: LegalDoc.conditions),
-          ),
-        ),
-      ),
-      _compactLink(
-        label: t.logout,
-        icon: Icons.logout_rounded,
-        accent: DuelColors.red,
-        onTap: _logout,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, c) {
-        final twoCol = c.maxWidth >= 340;
-        const gap = 8.0;
-        if (!twoCol) {
-          return Column(
-            children: [
-              for (var i = 0; i < links.length; i++) ...[
-                if (i > 0) const SizedBox(height: gap),
-                links[i],
-              ],
-            ],
-          );
-        }
-        final cellW = (c.maxWidth - gap) / 2;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final link in links) SizedBox(width: cellW, child: link),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _referralSection(Map<String, dynamic> referral) {
-    final t = ref.watch(stringsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          t.sectionPlayerId,
-          style: AppText.label(
-            14,
-            weight: FontWeight.w900,
-            color: DuelColors.gold,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${referral['code']}',
-                style: AppText.label(28, weight: FontWeight.w900),
-              ),
-            ),
-            GameButton(
-              label: t.copy,
-              height: 40,
-              width: 88,
-              fontSize: 13,
-              color: DuelColors.blue,
-              onPressed: () => Clipboard.setData(
-                ClipboardData(text: referral['code'] as String),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          t.invitedCount(referral['invited'] as int),
-          style: AppText.label(12, weight: FontWeight.w800),
-        ),
-        Text(
-          '${t.referralEarn(referral['percent'] as int)} · ${t.referralTotals('${referral['earnedToday']}', '${referral['earnedMonth']}', '${referral['earned']}')}',
-          style: AppText.label(11, color: DuelColors.dim),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          t.playerIdHint,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.label(12, color: DuelColors.silver),
-        ),
-        if (referral['referredBy'] == null) ...[
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _invite,
-                  maxLength: 6,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: AppText.label(16),
-                  decoration: InputDecoration(
-                    labelText: t.friendIdOptional,
-                    counterText: '',
-                    filled: true,
-                    fillColor: DesignAuth.fieldFillLobby,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              GameButton(
-                label: _applying ? t.saving : t.useId,
-                height: 44,
-                width: 96,
-                fontSize: 12,
-                onPressed: _applying ? null : _applyInvite,
-              ),
-            ],
-          ),
-          if (_inviteError != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                _inviteError!,
-                style: AppText.label(11, color: DuelColors.red),
-              ),
-            ),
-        ],
-      ],
-    );
-  }
+  Widget _hairline() =>
+      Container(height: 1, color: Colors.white.withValues(alpha: 0.1));
 
   Widget _settingsScrollBody({
     required BuildContext context,
@@ -745,13 +473,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool canRename,
     required DateTime? next,
     required bool canUpload,
-    required Map<String, dynamic>? referral,
   }) {
-    final gap = phoneLayout
-        ? DesignAuth.settingsPhoneSectionGap
-        : DesignAuth.settingsSectionGap;
-    const stackPrefs = true;
+    final gap = phoneLayout ? 18.0 : DesignAuth.settingsSectionGap;
     final st = _resolvedStats(s);
+    final nav = Navigator.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -760,8 +485,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: t.sectionAccount,
           icon: Icons.account_circle_rounded,
           children: [
-            _profileHeader(s, session, t, compact: phoneLayout),
-            _cardDivider(),
+            _profileHeader(
+              s,
+              session,
+              t,
+              compact: phoneLayout,
+              canRename: canRename,
+              next: next,
+              canUpload: canUpload,
+            ),
+            const SizedBox(height: 12),
             ProfileMatchStatsPanel(
               totalGames: st.games,
               totalWins: st.wins,
@@ -773,22 +506,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               loading: Env.hasBackend && _statsLoading && _matchStats == null,
               compactHeader: true,
             ),
-            _cardDivider(),
-            _nicknameRow(t, canRename, next),
-            _cardDivider(),
-            _avatarPicker(s, canUpload),
-            if (Env.hasBackend && referral != null) ...[
-              _cardDivider(),
-              _referralSection(referral),
+            if (Env.hasBackend) ...[
+              const SizedBox(height: 4),
+              _hairline(),
+              _plainRow(
+                label: t.refer,
+                icon: Icons.card_giftcard_rounded,
+                onTap: () => nav.push(
+                  MaterialPageRoute<void>(builder: (_) => const ReferScreen()),
+                ),
+              ),
             ],
           ],
         ),
         SizedBox(height: gap),
         _settingsCard(
           title: t.settingsPrefsBlock,
-          icon: Icons.sports_esports_rounded,
+          icon: Icons.tune_rounded,
           children: [
-            _prefInline(
+            _choice(
               t.language,
               ChoiceRow<String>(
                 mini: true,
@@ -798,21 +534,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     .read(settingsProvider.notifier)
                     .update((st) => st.copyWith(languageCode: v)),
               ),
-              stack: stackPrefs,
+              inline: true,
             ),
-            _cardDivider(),
-            _prefInline(
+            const SizedBox(height: 12),
+            _onOff(
               t.sound,
-              ChoiceRow<bool>(
-                mini: true,
-                options: {true: t.on, false: t.off},
-                value: s.soundOn,
-                onChanged: (v) => _update((st) => st.copyWith(soundOn: v)),
-              ),
-              stack: stackPrefs,
+              s.soundOn,
+              (v) => _update((st) => st.copyWith(soundOn: v)),
             ),
-            _cardDivider(),
-            _prefInline(
+            const SizedBox(height: 14),
+            _choice(
               t.sectionShotClock,
               ChoiceRow<int>(
                 mini: true,
@@ -825,10 +556,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: s.shotSeconds,
                 onChanged: (v) => _update((st) => st.copyWith(shotSeconds: v)),
               ),
-              stack: stackPrefs,
+              inline: false,
             ),
-            _cardDivider(),
-            _prefInline(
+            const SizedBox(height: 14),
+            _choice(
               t.sectionBot,
               ChoiceRow<int>(
                 mini: true,
@@ -836,79 +567,89 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 value: s.botLevel,
                 onChanged: (v) => _update((st) => st.copyWith(botLevel: v)),
               ),
-              stack: stackPrefs,
+              inline: false,
             ),
             if (Env.hasBackend) ...[
-              _cardDivider(),
+              const SizedBox(height: 16),
               Text(
-                t.sectionChallenges,
-                style: AppText.label(
-                  13,
-                  weight: FontWeight.w900,
-                  color: DuelColors.gold,
-                ),
+                titleCase(t.sectionChallenges),
+                style: pcText(13, color: DuelColors.dim),
               ),
               const SizedBox(height: 8),
-              phoneLayout
-                  ? Column(
-                      children: [
-                        _challengeChip(
-                          t.challengeReceivePool,
-                          s.challengePoolEnabled,
-                          (v) => _setChallengeFamily(ChallengeFamily.pool, v),
-                          stacked: true,
-                        ),
-                        const SizedBox(height: 8),
-                        _challengeChip(
-                          t.challengeReceiveLudo,
-                          s.challengeLudoEnabled,
-                          (v) => _setChallengeFamily(ChallengeFamily.ludo, v),
-                          stacked: true,
-                        ),
-                        const SizedBox(height: 8),
-                        _challengeChip(
-                          t.challengeReceiveCarrom,
-                          s.challengeCarromEnabled,
-                          (v) => _setChallengeFamily(ChallengeFamily.carrom, v),
-                          stacked: true,
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        _challengeChip(
-                          t.challengeReceivePool,
-                          s.challengePoolEnabled,
-                          (v) => _setChallengeFamily(ChallengeFamily.pool, v),
-                        ),
-                        const SizedBox(width: 8),
-                        _challengeChip(
-                          t.challengeReceiveLudo,
-                          s.challengeLudoEnabled,
-                          (v) => _setChallengeFamily(ChallengeFamily.ludo, v),
-                        ),
-                        const SizedBox(width: 8),
-                        _challengeChip(
-                          t.challengeReceiveCarrom,
-                          s.challengeCarromEnabled,
-                          (v) => _setChallengeFamily(ChallengeFamily.carrom, v),
-                        ),
-                      ],
-                    ),
+              _onOff(
+                t.challengeReceivePool,
+                s.challengePoolEnabled,
+                (v) => _setChallengeFamily(ChallengeFamily.pool, v),
+              ),
+              const SizedBox(height: 10),
+              _onOff(
+                t.challengeReceiveLudo,
+                s.challengeLudoEnabled,
+                (v) => _setChallengeFamily(ChallengeFamily.ludo, v),
+              ),
+              const SizedBox(height: 10),
+              _onOff(
+                t.challengeReceiveCarrom,
+                s.challengeCarromEnabled,
+                (v) => _setChallengeFamily(ChallengeFamily.carrom, v),
+              ),
             ],
           ],
         ),
         SizedBox(height: gap),
         _settingsCard(
-          title: '${t.sectionSupport} · ${t.sectionLegal}',
+          title: t.sectionSupport,
           icon: Icons.support_agent_rounded,
           children: [
-            _supportLinksGrid(
-              context,
-              facebook: _facebook,
-              telegram: _telegram,
+            _plainRow(
+              label: t.facebookSupport,
+              icon: Icons.facebook_rounded,
+              onTap: () => _openSupport(_facebook),
+            ),
+            _hairline(),
+            _plainRow(
+              label: t.telegramSupport,
+              icon: Icons.send_rounded,
+              onTap: () => _openSupport(_telegram),
+            ),
+            _hairline(),
+            _plainRow(
+              label: t.privacy,
+              icon: Icons.privacy_tip_outlined,
+              onTap: () => nav.push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const LegalScreen(doc: LegalDoc.privacy),
+                ),
+              ),
+            ),
+            _hairline(),
+            _plainRow(
+              label: t.terms,
+              icon: Icons.description_outlined,
+              onTap: () => nav.push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const LegalScreen(doc: LegalDoc.terms),
+                ),
+              ),
+            ),
+            _hairline(),
+            _plainRow(
+              label: t.conditions,
+              icon: Icons.gavel_rounded,
+              onTap: () => nav.push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const LegalScreen(doc: LegalDoc.conditions),
+                ),
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        _plainRow(
+          label: t.logout,
+          icon: Icons.logout_rounded,
+          color: DuelColors.red,
+          onTap: _logout,
         ),
       ],
     );
@@ -922,7 +663,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final canRename = !Env.hasBackend || session.canChangeName;
     final next = session.nameChangeAllowedAt?.toLocal();
     final canUpload = Env.hasBackend || ref.watch(cloudinaryProvider).canUpload;
-    final referral = _referral;
     final phoneLayout = DesignBreakpoints.phoneLike(context);
 
     final body = _settingsScrollBody(
@@ -934,7 +674,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       canRename: canRename,
       next: next,
       canUpload: canUpload,
-      referral: referral,
     );
 
     // One portrait layout (Pool City page): the body scrolls on the panel.
@@ -950,93 +689,136 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     SessionState session,
     AppStrings t, {
     required bool compact,
+    required bool canRename,
+    required DateTime? next,
+    required bool canUpload,
   }) {
-    final avatarSize = compact ? 72.0 : 82.0;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final avatarSize = compact ? 76.0 : 86.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Avatar in a cyan-rimmed frame.
-        Container(
-          width: avatarSize,
-          height: avatarSize,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF8FD0FF), Color(0xFF5E86F0), Color(0xFF6E5BD6)],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: avatarSize,
+              height: avatarSize,
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF8FD0FF),
+                    Color(0xFF5E86F0),
+                    Color(0xFF6E5BD6),
+                  ],
+                ),
+                border: Border.all(color: const Color(0xFF29C6F0), width: 2),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(13),
+                child: AvatarImage(s.avatar, size: avatarSize - 6),
+              ),
             ),
-            border: Border.all(color: const Color(0xFF29C6F0), width: 2.5),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(11),
-            child: AvatarImage(s.avatar, size: avatarSize - 7),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                s.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.label(compact ? 16 : 18, weight: FontWeight.w900),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                session.phone ?? t.noPhoneYet,
-                style: AppText.label(11, color: DuelColors.dim),
-              ),
-              const SizedBox(height: 6),
-              _levelBar(session, compact: compact),
-              const SizedBox(height: 7),
-              Row(
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PikoCoinIcon(size: compact ? 16 : 18),
-                  const SizedBox(width: 6),
                   Text(
-                    formatPicoCoins(s.coins),
-                    style: AppText.label(
-                      compact ? 13 : 15,
-                      color: DuelColors.gold,
-                      weight: FontWeight.w800,
+                    s.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: pcText(compact ? 20 : 22, weight: FontWeight.w900),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    session.phone ?? t.noPhoneYet,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: pcText(
+                      12,
+                      color: DuelColors.dim,
+                      weight: FontWeight.w600,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      PikoCoinIcon(size: compact ? 18 : 20),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          formatCoins(s.coins),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: pcText(
+                            compact ? 16 : 18,
+                            color: DuelColors.gold,
+                            weight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        // Rank emblem.
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: compact ? 54 : 62,
-              height: compact ? 58 : 68,
-              child: CustomPaint(
-                painter: RankEmblemPainter(
-                  session.signedIn ? session.rankTier : -1,
-                ),
-              ),
             ),
-            const SizedBox(height: 2),
-            SizedBox(
-              width: compact ? 64 : 74,
-              child: Text(
-                titleCase(session.rankName),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.label(compact ? 10 : 12, weight: FontWeight.w800),
-              ),
+            const SizedBox(width: 8),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: compact ? 52 : 60,
+                  height: compact ? 56 : 64,
+                  child: CustomPaint(
+                    painter: RankEmblemPainter(
+                      session.signedIn ? session.rankTier : -1,
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: compact ? 64 : 72,
+                  child: Text(
+                    titleCase(session.rankName),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: pcText(11, weight: FontWeight.w800),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        _levelBar(session, compact: compact),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: () => setState(() {
+              _editing = !_editing;
+              if (_editing) _name.text = s.name;
+            }),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFF8FD0FF),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              _editing ? t.close : t.editProfile,
+              style: pcText(14, color: const Color(0xFF8FD0FF)),
+            ),
+          ),
+        ),
+        if (_editing) ...[
+          _nicknameRow(t, canRename, next),
+          const SizedBox(height: 12),
+          _avatarPicker(s, canUpload),
+        ],
       ],
     );
   }
@@ -1070,7 +852,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Center(
                 child: Text(
                   '${session.levelProgress}%',
-                  style: AppText.label(compact ? 9 : 11, weight: FontWeight.w800),
+                  style: AppText.label(
+                    compact ? 9 : 11,
+                    weight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
@@ -1082,7 +867,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           alignment: Alignment.center,
           decoration: const BoxDecoration(
             shape: BoxShape.circle,
-            gradient: RadialGradient(colors: [Color(0xFFFFE27A), Color(0xFFE09A12)]),
+            gradient: RadialGradient(
+              colors: [Color(0xFFFFE27A), Color(0xFFE09A12)],
+            ),
           ),
           child: Text(
             '${session.level}',

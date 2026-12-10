@@ -75,18 +75,11 @@ class LudoController extends ChangeNotifier {
   int get activeSeat => _state?.turn ?? 0;
   int _mySeat = 0;
 
-  /// Whose colour sits at the bottom of the portrait table (dice near the
-  /// bottom edge). Online: this client. Pass & play: the human whose turn
-  /// it is. Solo vs bots: seat 0.
+  /// Whose colour sits at the bottom of the portrait table. Online: this
+  /// client. Offline, including pass & play: seat 0 stays put so the board
+  /// and profile cards do not spin when the dice rolls and the turn passes.
   int get viewSeat {
     if (online) return _mySeat;
-    final s = _state;
-    if (s != null &&
-        config.humanSeats > 1 &&
-        s.turn < s.players.length &&
-        !s.players[s.turn].isBot) {
-      return s.turn;
-    }
     return 0;
   }
 
@@ -147,6 +140,11 @@ class LudoController extends ChangeNotifier {
   double _diceSpin = 0;
   bool get diceRolling => _diceSpin > 0;
   int _rollFace = 1;
+  double _diceAngle = 0;
+
+  /// Smooth tumble while the pips are changing. Not tied to the face, so the
+  /// card does not jerk to a new tilt every frame.
+  double get diceAngle => _diceAngle;
 
   /// While a roll is being shown after the turn already passed (a dead roll),
   /// the dice stays on the roller's card with the rolled value.
@@ -677,6 +675,7 @@ class LudoController extends ChangeNotifier {
 
     if (_diceSpin > 0) {
       _diceSpin -= dt;
+      _diceAngle += dt * 18;
       _rollFace = _playRng.nextInt(6) + 1;
       if (_diceSpin <= 0) {
         _diceSpin = 0;

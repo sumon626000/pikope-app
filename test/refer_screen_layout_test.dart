@@ -169,7 +169,8 @@ void main() {
     expect(find.textContaining('REFERRED FRIENDS'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Player 120 With A Very Long Display Name'),
-      200,
+      900,
+      maxScrolls: 40,
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -219,19 +220,19 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.textContaining('REFERRED FRIENDS'), findsOneWidget);
-        expect(
-          find.text('Player 1 With A Very Long Display Name'),
-          findsOneWidget,
-        );
 
         if (size.shortestSide <= 720) {
-          await tester.drag(
-            find.byType(CustomScrollView),
-            const Offset(0, -320),
+          await tester.scrollUntilVisible(
+            find.text('Player 1 With A Very Long Display Name'),
+            500,
           );
           await tester.pumpAndSettle();
         }
 
+        expect(
+          find.text('Player 1 With A Very Long Display Name'),
+          findsWidgets,
+        );
         expect(tester.takeException(), isNull);
       },
     );

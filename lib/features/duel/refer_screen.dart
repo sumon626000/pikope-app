@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/app_theme.dart';
 import '../../core/design/design.dart';
 import '../../core/duel_ui.dart';
 import '../../core/env.dart';
 import '../../data/api_client.dart';
 import '../online/session.dart';
 import 'duel_chrome.dart';
+import 'home_portrait_widgets.dart' show pcText;
 import '../../l10n/strings.dart';
 
 /// The player's 6-digit ID. Friends enter this same number as a refer code.
@@ -47,18 +47,21 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
       if (!await ref
           .read(sessionProvider.notifier)
           .tryRestoreExistingSession()) {
-        if (mounted)
+        if (mounted) {
           setState(() => _error = ref.read(stringsProvider).loginRequiredBody);
+        }
         return;
       }
       final info = await ref.read(apiProvider)!.get('/referral');
       if (mounted) setState(() => _info = info);
     } on ApiException catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = ref.read(stringsProvider).maybeApi(e.message));
+      }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = ref.read(stringsProvider).referLoadFail);
+      }
     }
   }
 
@@ -77,8 +80,9 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
       final info = await ref.read(apiProvider)!.get('/referral');
       if (mounted) setState(() => _info = info);
     } on ApiException catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = ref.read(stringsProvider).maybeApi(e.message));
+      }
     } finally {
       if (mounted) setState(() => _applying = false);
     }
@@ -102,7 +106,7 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
             : Text(
                 _error!,
                 textAlign: TextAlign.center,
-                style: AppText.label(18, color: DuelColors.red),
+                style: pcText(18, color: DuelColors.red),
               ),
       );
       return DuelPage(title: t.referTitle, sub: t.referSub, child: loading);
@@ -122,7 +126,6 @@ class _ReferScreenState extends ConsumerState<ReferScreen> {
 
     return DuelPage(
       title: t.referTitle,
-      sub: t.referSub,
       expanded: !phone,
       contentTop: phone ? null : 198,
       child: content,
@@ -159,137 +162,29 @@ class ReferScreenContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final id = info['code'] as String?;
-    final people =
-        (info['people'] as List?)?.cast<Map<String, dynamic>>() ??
-        const <Map<String, dynamic>>[];
+    final rawPeople = info['people'];
+    final people = <Map<String, dynamic>>[
+      if (rawPeople is List)
+        for (final e in rawPeople)
+          if (e is Map) Map<String, dynamic>.from(e),
+    ];
+    final roomy = phone;
+    final gap = roomy ? 18.0 : 14.0;
 
-    if (phone) {
-      return CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(child: _topSection(context, id: id)),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 4),
-              child: people.isEmpty
-                  ? _EmptyReferPanel(t: t, phone: true)
-                  : Text(
-                      t.referListHeader(people.length),
-                      style: AppText.label(
-                        12,
-                        color: DuelColors.dim,
-                        weight: FontWeight.w800,
-                      ),
-                    ),
-            ),
-          ),
-          if (people.isNotEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.only(bottom: 8),
-              sliver: DecoratedSliver(
-                decoration: duelPanel(radius: 12),
-                sliver: SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  sliver: SliverList.separated(
-                    itemCount: people.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      color: const Color(0xFF1E2546).withValues(alpha: 0.85),
-                    ),
-                    itemBuilder: (_, i) => _ReferPersonRow(
-                      index: i + 1,
-                      name: '${people[i]['name']}',
-                      earned: _earnedCoins(people[i]['earned']),
-                      phone: true,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          const SliverToBoxAdapter(child: SizedBox(height: 4)),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _topSection(context, id: id),
-        const SizedBox(height: 12),
-        if (people.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6, left: 2),
-            child: Text(
-              t.referListHeader(people.length),
-              style: AppText.label(
-                14,
-                color: DuelColors.dim,
-                weight: FontWeight.w800,
-              ),
-            ),
-          ),
-        Expanded(
-          child: Container(
-            decoration: duelPanel(radius: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-            child: people.isEmpty
-                ? Center(
-                    child: Text(
-                      t.noFriendsReferYet,
-                      style: AppText.label(16, color: DuelColors.dim),
-                    ),
-                  )
-                : ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    cacheExtent: 400,
-                    itemCount: people.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      color: const Color(0xFF1E2546).withValues(alpha: 0.85),
-                    ),
-                    itemBuilder: (_, i) => _ReferPersonRow(
-                      index: i + 1,
-                      name: '${people[i]['name']}',
-                      earned: _earnedCoins(people[i]['earned']),
-                      phone: false,
-                    ),
-                  ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _topSection(BuildContext context, {required String? id}) {
-    final widePhone = phone && MediaQuery.sizeOf(context).width >= 480;
-    return Column(
+    final top = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        _IdCard(t: t, phone: phone, id: id, copied: copied, onCopy: onCopy),
-        SizedBox(height: phone ? 4 : 8),
-        Text(
-          t.referFriendsEarnPct(info['percent'] as int),
-          maxLines: phone ? 2 : 3,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontFamily: 'sans-serif',
-            fontSize: phone ? 10 : 14,
-            height: 1.3,
-            color: DuelColors.dim,
-          ),
-        ),
-        SizedBox(height: phone ? 6 : 16),
-        _StatsRow(info: info, t: t, phone: phone),
+        _IdHeroCard(t: t, phone: phone, id: id, copied: copied, onCopy: onCopy),
+        SizedBox(height: gap),
+        _StatsGrid(info: info, t: t, phone: phone),
+        SizedBox(height: gap),
+        _EarnHint(t: t, phone: phone, percent: info['percent'] as int),
         if (info['referredBy'] == null) ...[
-          SizedBox(height: phone ? 6 : 16),
-          _FriendApplyRow(
+          SizedBox(height: gap),
+          _FriendApplyPanel(
             t: t,
             phone: phone,
-            wideLandscape: widePhone,
             controller: friendController,
             applying: applying,
             onApply: onApply,
@@ -297,10 +192,87 @@ class ReferScreenContent extends StatelessWidget {
         ],
         if (error != null)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(top: phone ? 8 : 10),
             child: Text(
               error!,
-              style: AppText.label(phone ? 11 : 14, color: DuelColors.red),
+              style: pcText(phone ? 26 : 14, color: DuelColors.red),
+            ),
+          ),
+        SizedBox(height: gap),
+        if (people.isNotEmpty)
+          Text(
+            t.referListHeader(people.length),
+            style: pcText(
+              roomy ? 32 : 15,
+              color: DesignColors.pcTextDim,
+              weight: FontWeight.w800,
+            ),
+          ),
+      ],
+    );
+
+    if (phone) return _phoneScroll(top, people, t);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        top,
+        if (people.isEmpty)
+          Expanded(child: _EmptyReferPanel(t: t, phone: false))
+        else ...[
+          const SizedBox(height: 10),
+          Expanded(child: _PeoplePanel(people: people, phone: false)),
+        ],
+      ],
+    );
+  }
+
+  Widget _phoneScroll(
+    Widget top,
+    List<Map<String, dynamic>> people,
+    AppStrings t,
+  ) {
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      cacheExtent: 1200,
+      slivers: [
+        SliverToBoxAdapter(child: top),
+        if (people.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _EmptyReferPanel(t: t, phone: true, roomy: true),
+          )
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 16),
+            sliver: DecoratedSliver(
+              decoration: BoxDecoration(
+                color: DesignColors.pcPanelDeep,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFF8C7CE8), width: 2),
+              ),
+              sliver: SliverPadding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
+                sliver: SliverList.separated(
+                  itemCount: people.length,
+                  separatorBuilder: (_, _) => Divider(
+                    height: 1,
+                    color: DesignColors.pcPanelRim.withValues(alpha: 0.35),
+                  ),
+                  itemBuilder: (_, i) {
+                    final row = people[i];
+                    return _ReferPersonRow(
+                      index: i + 1,
+                      name: '${row['name']}',
+                      earned: _earnedCoins(row['earned']),
+                      phone: true,
+                    );
+                  },
+                ),
+              ),
             ),
           ),
       ],
@@ -315,8 +287,8 @@ class ReferScreenContent extends StatelessWidget {
   }
 }
 
-class _IdCard extends StatelessWidget {
-  const _IdCard({
+class _IdHeroCard extends StatelessWidget {
+  const _IdHeroCard({
     required this.t,
     required this.phone,
     required this.id,
@@ -332,43 +304,82 @@ class _IdCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final roomy = phone;
     return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: phone ? 10 : 22,
-        vertical: phone ? 8 : 16,
+      padding: EdgeInsets.fromLTRB(
+        roomy ? 24 : 22,
+        roomy ? 22 : 18,
+        roomy ? 20 : 18,
+        roomy ? 22 : 18,
       ),
-      decoration: duelPanel(radius: phone ? 12 : 16),
+      decoration: duelPanel(
+        radius: phone ? 16 : 18,
+        rim: DesignColors.pcGold.withValues(alpha: 0.55),
+        rimWidth: 1.5,
+      ),
       child: Row(
         children: [
+          Container(
+            width: roomy ? 88 : 56,
+            height: roomy ? 88 : 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(phone ? 12 : 14),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [DesignColors.pcGold, DesignColors.pcGoldDeep],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: DesignColors.pcGold.withValues(alpha: 0.35),
+                  blurRadius: 14,
+                ),
+              ],
+            ),
+            child: Icon(
+              Icons.card_giftcard_rounded,
+              color: Colors.white,
+              size: roomy ? 46 : 30,
+            ),
+          ),
+          SizedBox(width: phone ? 12 : 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   t.playerId,
-                  style: AppText.label(phone ? 11 : 14, color: DuelColors.dim),
+                  style: pcText(
+                    roomy ? 28 : 13,
+                    color: DesignColors.pcTextDim,
+                    weight: FontWeight.w700,
+                  ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    id ?? '',
-                    style: AppText.label(
-                      phone ? 26 : 40,
+                    id ?? '——————',
+                    style: pcText(
+                      roomy ? 96 : 40,
                       weight: FontWeight.w900,
+                      color: DesignColors.pcText,
                     ),
                   ),
                 ),
               ],
             ),
           ),
+          SizedBox(width: phone ? 8 : 12),
           DuelButton(
             label: copied ? t.copied : t.copy,
-            icon: Icons.copy_rounded,
-            width: phone ? 108 : 180,
-            height: phone ? 36 : 52,
-            fontSize: phone ? 13 : 18,
+            icon: copied ? Icons.check_rounded : Icons.copy_rounded,
+            width: roomy ? 220 : 168,
+            height: roomy ? 88 : 52,
+            fontSize: roomy ? 30 : 17,
+            color: copied ? DesignColors.pcCash : DesignColors.pcBlueButton,
             onPressed: id == null ? null : () => onCopy(id!),
           ),
         ],
@@ -377,8 +388,33 @@ class _IdCard extends StatelessWidget {
   }
 }
 
-class _StatsRow extends StatelessWidget {
-  const _StatsRow({required this.info, required this.t, required this.phone});
+class _EarnHint extends StatelessWidget {
+  const _EarnHint({
+    required this.t,
+    required this.phone,
+    required this.percent,
+  });
+
+  final AppStrings t;
+  final bool phone;
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      t.referFriendsEarnPct(percent),
+      textAlign: TextAlign.center,
+      style: pcText(
+        phone ? 26 : 14,
+        color: DesignColors.pcTextDim,
+        weight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
+class _StatsGrid extends StatelessWidget {
+  const _StatsGrid({required this.info, required this.t, required this.phone});
 
   final Map<String, dynamic> info;
   final AppStrings t;
@@ -386,77 +422,97 @@ class _StatsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final boxes = [
-      _StatBox(label: t.statInvited, value: '${info['invited']}', phone: phone),
-      _StatBox(
-        label: t.statToday,
-        value: '${info['earnedToday']}',
-        phone: phone,
-      ),
-      _StatBox(
-        label: t.statThisMonth,
-        value: '${info['earnedMonth']}',
-        phone: phone,
-      ),
-      _StatBox(label: t.statTotal, value: '${info['earned']}', phone: phone),
+    final items = [
+      (t.statInvited, '${info['invited']}', const Color(0xFF8FD0FF)),
+      (t.statToday, '${info['earnedToday']}', DesignColors.pcCash),
+      (t.statThisMonth, '${info['earnedMonth']}', DesignColors.pcGold),
+      (t.statTotal, '${info['earned']}', const Color(0xFFB9A6FF)),
     ];
 
-    if (phone) {
-      return Column(
-        children: [
-          Row(
-            children: [
-              Expanded(child: boxes[0]),
-              const SizedBox(width: 6),
-              Expanded(child: boxes[1]),
-            ],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final item in items)
+          Expanded(
+            child: _StatTile(
+              label: item.$1,
+              value: item.$2,
+              accent: item.$3,
+              phone: phone,
+            ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(child: boxes[2]),
-              const SizedBox(width: 6),
-              Expanded(child: boxes[3]),
-            ],
-          ),
-        ],
-      );
-    }
-
-    return Row(children: [for (final b in boxes) Expanded(child: b)]);
+      ],
+    );
   }
 }
 
-class _StatBox extends StatelessWidget {
-  const _StatBox({
+class _StatTile extends StatelessWidget {
+  const _StatTile({
     required this.label,
     required this.value,
+    required this.accent,
     required this.phone,
   });
 
   final String label;
   final String value;
+  final Color accent;
   final bool phone;
 
   @override
   Widget build(BuildContext context) {
+    final roomy = phone;
     return Container(
-      margin: EdgeInsets.only(right: phone ? 0 : 10),
-      padding: EdgeInsets.symmetric(vertical: phone ? 6 : 10),
-      decoration: duelPanel(radius: phone ? 10 : 12),
+      margin: EdgeInsets.symmetric(horizontal: roomy ? 6 : 4),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(roomy ? 18 : 12),
+        border: Border.all(
+          color: accent.withValues(alpha: 0.5),
+          width: roomy ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: AppText.label(phone ? 16 : 22, weight: FontWeight.w900),
-            ),
+          Container(
+            height: roomy ? 8 : 3,
+            color: accent.withValues(alpha: 0.9),
           ),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: AppText.label(phone ? 9 : 11, color: DuelColors.dim),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              6,
+              roomy ? 16 : 10,
+              6,
+              roomy ? 16 : 10,
+            ),
+            child: Column(
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: pcText(
+                      roomy ? 48 : 22,
+                      weight: FontWeight.w900,
+                      color: accent,
+                    ),
+                  ),
+                ),
+                SizedBox(height: roomy ? 6 : 4),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: pcText(
+                    roomy ? 22 : 12,
+                    color: DesignColors.pcTextDim,
+                    weight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -464,35 +520,10 @@ class _StatBox extends StatelessWidget {
   }
 }
 
-class _EmptyReferPanel extends StatelessWidget {
-  const _EmptyReferPanel({required this.t, required this.phone});
-
-  final AppStrings t;
-  final bool phone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: phone ? 12 : 18,
-        vertical: phone ? 10 : 20,
-      ),
-      decoration: duelPanel(radius: phone ? 12 : 16),
-      child: Text(
-        t.noFriendsReferYet,
-        textAlign: TextAlign.center,
-        style: AppText.label(phone ? 13 : 16, color: DuelColors.dim),
-      ),
-    );
-  }
-}
-
-class _FriendApplyRow extends StatelessWidget {
-  const _FriendApplyRow({
+class _FriendApplyPanel extends StatelessWidget {
+  const _FriendApplyPanel({
     required this.t,
     required this.phone,
-    required this.wideLandscape,
     required this.controller,
     required this.applying,
     required this.onApply,
@@ -500,62 +531,162 @@ class _FriendApplyRow extends StatelessWidget {
 
   final AppStrings t;
   final bool phone;
-  final bool wideLandscape;
   final TextEditingController controller;
   final bool applying;
   final VoidCallback onApply;
 
   @override
   Widget build(BuildContext context) {
+    final roomy = phone;
+    final widePhone =
+        phone && !roomy && MediaQuery.sizeOf(context).width >= 480;
     final field = TextField(
       controller: controller,
       maxLength: 6,
       keyboardType: TextInputType.number,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      style: AppText.label(phone ? 15 : 20),
+      style: pcText(roomy ? 36 : 20, weight: FontWeight.w800),
       decoration: InputDecoration(
-        labelText: t.friendIdOptional,
+        hintText: t.friendIdOptional,
         counterText: '',
-        isDense: phone,
+        isDense: phone && !roomy,
         contentPadding: EdgeInsets.symmetric(
-          horizontal: phone ? 10 : 16,
-          vertical: phone ? 10 : 16,
+          horizontal: roomy ? 20 : 16,
+          vertical: roomy ? 22 : 16,
         ),
       ),
     );
     final btn = DuelButton(
       label: applying ? t.saving : t.useId,
-      width: phone ? (wideLandscape ? 100 : double.infinity) : 180,
-      height: phone ? 38 : 52,
-      fontSize: phone ? 13 : 18,
-      color: DuelColors.blue,
+      width: phone ? (widePhone ? 120 : double.infinity) : 180,
+      height: roomy ? 96 : 52,
+      fontSize: roomy ? 34 : 18,
+      color: DesignColors.pcBlueButton,
       onPressed: applying ? null : onApply,
     );
 
-    if (phone && wideLandscape) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: field),
-          const SizedBox(width: 8),
-          Padding(padding: const EdgeInsets.only(top: 4), child: btn),
-        ],
-      );
-    }
-
-    if (phone) {
-      return Column(
+    return Container(
+      padding: EdgeInsets.all(roomy ? 22 : 16),
+      decoration: duelPanel(radius: phone ? 18 : 16),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [field, const SizedBox(height: 6), btn],
-      );
-    }
+        children: [
+          if (phone && !widePhone) ...[
+            field,
+            const SizedBox(height: 10),
+            btn,
+          ] else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: field),
+                SizedBox(width: phone ? 10 : 14),
+                Padding(
+                  padding: EdgeInsets.only(top: phone ? 2 : 4),
+                  child: btn,
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
 
-    return Row(
-      children: [
-        SizedBox(width: 360, child: field),
-        const SizedBox(width: 16),
-        btn,
-      ],
+class _EmptyReferPanel extends StatelessWidget {
+  const _EmptyReferPanel({
+    required this.t,
+    required this.phone,
+    this.roomy = false,
+  });
+
+  final AppStrings t;
+  final bool phone;
+  final bool roomy;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = roomy ? 128.0 : (phone ? 52.0 : 64.0);
+    return Container(
+      width: double.infinity,
+      alignment: Alignment.center,
+      padding: EdgeInsets.symmetric(
+        horizontal: roomy ? 28 : (phone ? 16 : 24),
+        vertical: roomy ? 28 : (phone ? 22 : 28),
+      ),
+      decoration: duelPanel(radius: phone ? 18 : 16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: icon,
+            height: icon,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: DesignColors.pcPanelLight.withValues(alpha: 0.35),
+              border: Border.all(
+                color: DesignColors.pcPanelRim.withValues(alpha: 0.7),
+              ),
+            ),
+            child: Icon(
+              Icons.people_outline_rounded,
+              size: icon * 0.52,
+              color: DesignColors.pcTextDim,
+            ),
+          ),
+          SizedBox(height: roomy ? 20 : (phone ? 12 : 14)),
+          Text(
+            t.noFriendsReferYet,
+            textAlign: TextAlign.center,
+            style: pcText(
+              roomy ? 36 : 16,
+              color: DesignColors.pcTextDim,
+              weight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PeoplePanel extends StatelessWidget {
+  const _PeoplePanel({required this.people, required this.phone});
+
+  final List<Map<String, dynamic>> people;
+  final bool phone;
+
+  static int _earnedCoins(Object? raw) {
+    if (raw is int) return raw;
+    if (raw is num) return raw.round();
+    if (raw is String) return int.tryParse(raw) ?? 0;
+    return 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: duelPanel(radius: phone ? 14 : 16),
+      padding: EdgeInsets.symmetric(
+        horizontal: phone ? 10 : 14,
+        vertical: phone ? 4 : 6,
+      ),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        itemCount: people.length,
+        separatorBuilder: (_, _) => Divider(
+          height: 1,
+          color: DesignColors.pcPanelRim.withValues(alpha: 0.35),
+        ),
+        itemBuilder: (_, i) => _ReferPersonRow(
+          index: i + 1,
+          name: '${people[i]['name']}',
+          earned: _earnedCoins(people[i]['earned']),
+          phone: phone,
+        ),
+      ),
     );
   }
 }
@@ -575,37 +706,64 @@ class _ReferPersonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    final avatar = phone ? 64.0 : 36.0;
     return Padding(
-      padding: EdgeInsets.symmetric(vertical: phone ? 6 : 4),
+      padding: EdgeInsets.symmetric(vertical: phone ? 14 : 10),
       child: Row(
         children: [
-          SizedBox(
-            width: phone ? 22 : 28,
+          Container(
+            width: avatar,
+            height: avatar,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              gradient: const LinearGradient(
+                colors: [DesignColors.pcPanelLight, DesignColors.pcPanelDeep],
+              ),
+              border: Border.all(
+                color: DesignColors.pcPanelRim.withValues(alpha: 0.7),
+              ),
+            ),
             child: Text(
-              '$index.',
-              style: AppText.label(phone ? 11 : 13, color: DuelColors.dim),
+              initial,
+              style: pcText(
+                phone ? 28 : 15,
+                weight: FontWeight.w900,
+                color: DesignColors.pcGold,
+              ),
             ),
           ),
+          SizedBox(width: phone ? 10 : 12),
           Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.label(phone ? 14 : 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: pcText(phone ? 30 : 16, weight: FontWeight.w800),
+                ),
+                Text(
+                  '#$index',
+                  style: pcText(phone ? 22 : 11, color: DesignColors.pcTextDim),
+                ),
+              ],
             ),
           ),
           const SizedBox(width: 8),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PikoCoinIcon(size: phone ? 18 : 20),
+              PikoCoinIcon(size: phone ? 32 : 20),
               const SizedBox(width: 4),
               Text(
                 formatCoins(earned, compact: earned >= 100000),
-                style: AppText.label(
-                  phone ? 13 : 15,
-                  color: DuelColors.gold,
-                  weight: FontWeight.w800,
+                style: pcText(
+                  phone ? 28 : 15,
+                  color: DesignColors.pcGold,
+                  weight: FontWeight.w900,
                 ),
               ),
             ],
