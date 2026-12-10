@@ -71,6 +71,8 @@ final class Admin
                     self::reviewRedeem(true);
                 case '/admin/redeem/reject':
                     self::reviewRedeem(false);
+                case '/admin/redeem/paid':
+                    self::recordRedeemPayout();
                 case '/admin/deposit/save':
                     self::saveDepositConfig();
                 case '/admin/zinipay/save':
@@ -1757,28 +1759,51 @@ CSS;
         } catch (ApiError $e) {
             self::fail($e->getMessage(), $back);
         }
-        self::back($back, $approve ? 'Redeem request approved.' : 'Redeem request rejected.');
+        if ($approve) {
+            self::back('/admin/redeems?status=approved', 'Request approved. Send the payout, then record the transaction reference.');
+        }
+        self::back($back, 'Redeem request rejected.');
+    }
+
+    private static function recordRedeemPayout(): never
+    {
+        try {
+            Redeem::markPaid(
+                (int) ($_POST['id'] ?? 0),
+                (string) ($_POST['payout_reference'] ?? ''),
+                AdminAuth::username()
+            );
+        } catch (ApiError $e) {
+            self::fail($e->getMessage(), '/admin/redeems?status=approved');
+        }
+        self::back('/admin/redeems?status=paid', 'Payout recorded.');
     }
 
     private static function redeemsPage(string $csrf): never
     {
         $base = self::base();
         $status = (string) ($_GET['status'] ?? 'pending');
-        if (!in_array($status, ['pending', 'approved', 'rejected', 'cancelled', 'all'], true)) {
+        if (!in_array($status, ['pending', 'approved', 'paid', 'rejected', 'cancelled', 'all'], true)) {
             $status = 'pending';
         }
-        $where = $status === 'all' ? '1=1' : 'r.status = ' . Db::pdo()->quote($status);
+        $where = $status === 'all' ? '1=1' : 'r.status = ?';
+        $params = $status === 'all' ? [] : [$status];
+        $total = self::n("SELECT COUNT(*) AS n FROM redeem_requests r WHERE $where", $params);
+        $page = min(self::pageOf('page'), max(1, (int) ceil($total / self::PER)));
+        $order = $status === 'paid' ? 'r.paid_at DESC, r.id DESC' : 'r.id DESC';
         $rows = Db::all(
             "SELECT r.*, u.display_name, u.phone, u.coins AS balance_now
              FROM redeem_requests r JOIN users u ON u.id = r.user_id
-             WHERE $where ORDER BY r.id DESC LIMIT 100"
+             WHERE $where ORDER BY $order LIMIT " . self::PER . ' OFFSET ' . (($page - 1) * self::PER),
+            $params
         );
         $c = Redeem::config();
         self::begin('Redeem requests', 'redeems');
-        self::pageLead('Cash out to bKash / Nagad / Rocket. Coins are held on submit; reject refunds the player.');
+        self::pageLead('Approve the request, send the stated BDT amount through the wallet provider, then record its transaction reference. Rejecting a pending request refunds the held coins.');
         echo '<div class="filters">',
             '<a class="', $status === 'pending' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=pending">Pending</a>',
-            '<a class="', $status === 'approved' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=approved">Approved</a>',
+            '<a class="', $status === 'approved' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=approved">Awaiting payout</a>',
+            '<a class="', $status === 'paid' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=paid">Paid</a>',
             '<a class="', $status === 'rejected' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=rejected">Rejected</a>',
             '<a class="', $status === 'cancelled' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=cancelled">Cancelled</a>',
             '<a class="', $status === 'all' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=all">All</a>',
@@ -1792,13 +1817,14 @@ CSS;
             '<label>Coin per 1 BDT<input type="number" name="coinPerBdt" value="', self::e($c['coinPerBdt']), '"></label>',
             '</div><button>Save redeem settings</button></form></div></section>',
             '<section class="section"><h2>Requests</h2>', self::tableScrollOpen(),
-            '<table class="one"><tr><th>ID<th>Player<th>Phone<th>Pico coin<th>BDT<th>Wallet<th>Number<th>Status<th>Time<th>Balance<th>Action</tr>';
+            '<table class="one"><tr><th>ID<th>Player<th>Phone<th>Pico coin<th>BDT<th>Wallet<th>Number<th>Status<th>Requested<th>Balance<th>Payout / action</tr>';
         foreach ($rows as $r) {
             $prov = Redeem::PROVIDERS[(string) $r['wallet_provider']] ?? $r['wallet_provider'];
             $phone = isset($r['phone']) && $r['phone'] !== null && $r['phone'] !== '' ? Phone::display((string) $r['phone']) : '—';
             $pill = match ($r['status']) {
                 'pending' => '<span class="pill">pending</span>',
-                'approved' => '<span class="pill good">approved</span>',
+                'approved' => '<span class="pill">awaiting payout</span>',
+                'paid' => '<span class="pill good">paid</span>',
                 'cancelled' => '<span class="pill">cancelled</span>',
                 default => '<span class="pill bad">rejected</span>',
             };
@@ -1822,6 +1848,14 @@ CSS;
                     '<input type="hidden" name="id" value="', self::e($r['id']), '">',
                     '<input name="note" placeholder="Reason" maxlength="255" required>',
                     '<button class="danger">Reject</button></form>';
+            } elseif ($r['status'] === 'approved') {
+                echo '<form class="inline" method="post" action="', self::e($base), '/admin/redeem/paid">', self::csrfField($csrf),
+                    '<input type="hidden" name="id" value="', self::e($r['id']), '">',
+                    '<label>Payout transaction reference<input name="payout_reference" maxlength="64" required autocomplete="off"></label>',
+                    '<button class="ok">Mark paid</button></form>';
+            } elseif ($r['status'] === 'paid') {
+                echo '<code>', self::e($r['payout_reference']), '</code><br>',
+                    self::e($r['paid_at']), ' · ', self::e($r['paid_by']);
             } else {
                 echo '—';
             }
@@ -1830,7 +1864,7 @@ CSS;
         if ($rows === []) {
             echo '<tr><td colspan="11" class="muted">No requests in this list.</td></tr>';
         }
-        echo '</table>', self::tableScrollClose(), '</section>';
+        echo '</table>', self::tableScrollClose(), self::pager('page', $page, $total, ['status' => $status]), '</section>';
         self::end();
     }
 
@@ -2467,7 +2501,7 @@ CSS;
             '<div class="grid">',
             '<label class="check"><input type="checkbox" name="depositApproved" value="1"', $c['depositApproved'] ? ' checked' : '', '> Coin add (manual approve + ZiniPay)</label>',
             '<label class="check"><input type="checkbox" name="depositRejected" value="1"', $c['depositRejected'] ? ' checked' : '', '> Coin add rejected</label>',
-            '<label class="check"><input type="checkbox" name="redeemApproved" value="1"', $c['redeemApproved'] ? ' checked' : '', '> Redeem approved / cancelled</label>',
+            '<label class="check"><input type="checkbox" name="redeemApproved" value="1"', $c['redeemApproved'] ? ' checked' : '', '> Redeem approved / paid / cancelled</label>',
             '<label class="check"><input type="checkbox" name="redeemRejected" value="1"', $c['redeemRejected'] ? ' checked' : '', '> Redeem rejected</label>',
             '<label class="check"><input type="checkbox" name="coinTransfer" value="1"', ($c['coinTransfer'] ?? true) ? ' checked' : '', '> Coin transfer sent / received</label>',
             '<label class="check"><input type="checkbox" name="walletActivity" value="1"', ($c['walletActivity'] ?? true) ? ' checked' : '', '> Match prize, stake, shop, redeem submit</label>',

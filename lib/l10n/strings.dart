@@ -529,11 +529,23 @@ class AppStrings {
       _t('Balance $formatted', 'ব্যালেন্স $formatted');
   String get badgeRedeem => _t('REDEEM', 'রিডিম');
   String get badgeAdd => _t('ADD', 'যোগ');
+  String redeemPayoutDetail(String status, String? reference) {
+    if (status == 'approved') {
+      return _t('Awaiting payout', 'পেমেন্টের অপেক্ষায়');
+    }
+    if (status == 'paid' && reference != null && reference.isNotEmpty) {
+      return _t('Trx $reference', 'লেনদেন $reference');
+    }
+    return '';
+  }
+
   String statusLabel(String status) {
     if (!isBn) return status.toUpperCase();
     switch (status) {
       case 'approved':
         return 'অনুমোদিত';
+      case 'paid':
+        return 'পরিশোধিত';
       case 'rejected':
         return 'প্রত্যাখ্যাত';
       case 'pending':

@@ -1639,7 +1639,11 @@ class _ActivityRow extends ConsumerWidget {
     }
     if (kind == 'redeem') {
       final status = item['status'] as String;
-      final color = status == 'approved'
+      final payout = t.redeemPayoutDetail(
+        status,
+        item['payoutReference'] as String?,
+      );
+      final color = status == 'paid'
           ? DuelColors.green
           : status == 'rejected'
           ? DuelColors.red
@@ -1653,6 +1657,7 @@ class _ActivityRow extends ConsumerWidget {
         title: '${t.badgeRedeem} · ${item['walletProviderLabel']}',
         sub:
             '${formatCoins(item['coins'] as int)} → ${item['bdt']} BDT · ${item['walletNumber']}',
+        detail: payout,
         coins: -(item['coins'] as int),
         time: time,
       );
@@ -1685,6 +1690,7 @@ class _ActivityRow extends ConsumerWidget {
     required String sub,
     required int coins,
     required String time,
+    String detail = '',
   }) {
     final phone = ShopPhoneLayout.phone(context);
     final rowH = phone ? 52.0 : 68.0;
@@ -1731,6 +1737,16 @@ class _ActivityRow extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppText.label(phone ? 10 : 13, color: DuelColors.dim),
                 ),
+                if (detail.isNotEmpty)
+                  Tooltip(
+                    message: detail,
+                    child: Text(
+                      detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.label(phone ? 10 : 13, color: DuelColors.dim),
+                    ),
+                  ),
               ],
             ),
           ),

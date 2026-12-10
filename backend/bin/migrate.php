@@ -50,6 +50,11 @@ $columns = [
     'wallet_tx' => [
         'ref_user_id' => 'BIGINT UNSIGNED NULL',
     ],
+    'redeem_requests' => [
+        'payout_reference' => 'VARCHAR(64) NULL',
+        'paid_at' => 'DATETIME NULL',
+        'paid_by' => 'VARCHAR(64) NULL',
+    ],
     'user_notifications' => [
         'event_key' => 'VARCHAR(80) NULL',
     ],
@@ -98,9 +103,13 @@ if ($hasPhone === false) {
     echo "added users.uq_users_phone\n";
 }
 $redeemStatus = $pdo->query("SHOW COLUMNS FROM redeem_requests LIKE 'status'")->fetch(PDO::FETCH_ASSOC)['Type'];
-if (!str_contains($redeemStatus, 'cancelled')) {
-    $pdo->exec("ALTER TABLE redeem_requests MODIFY status ENUM('pending','approved','rejected','cancelled') NOT NULL DEFAULT 'pending'");
+if (!str_contains($redeemStatus, "'paid'")) {
+    $pdo->exec("ALTER TABLE redeem_requests MODIFY status ENUM('pending','approved','rejected','cancelled','paid') NOT NULL DEFAULT 'pending'");
     echo "widened redeem_requests.status\n";
+}
+if ($pdo->query("SHOW INDEX FROM redeem_requests WHERE Key_name = 'uq_redeem_payout'")->fetch() === false) {
+    $pdo->exec('ALTER TABLE redeem_requests ADD UNIQUE KEY uq_redeem_payout (wallet_provider, payout_reference)');
+    echo "added redeem_requests.uq_redeem_payout\n";
 }
 App\AdminAlert::ensureTable();
 App\CoinTransfer::ensureTable();

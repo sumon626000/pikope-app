@@ -14,6 +14,7 @@ final class Push
         'deposit_ok',
         'deposit_rejected',
         'redeem_approved',
+        'redeem_paid',
         'redeem_rejected',
         'redeem_cancelled',
         'coin_received',
@@ -246,7 +247,7 @@ final class Push
         return match ($kind) {
             'deposit_approved', 'deposit_ok' => (bool) $c['depositApproved'],
             'deposit_rejected' => (bool) $c['depositRejected'],
-            'redeem_approved', 'redeem_cancelled' => (bool) $c['redeemApproved'],
+            'redeem_approved', 'redeem_paid', 'redeem_cancelled' => (bool) $c['redeemApproved'],
             'redeem_rejected' => (bool) $c['redeemRejected'],
             'coin_received', 'coin_sent' => (bool) $c['coinTransfer'],
             'wallet' => (bool) $c['walletActivity'],

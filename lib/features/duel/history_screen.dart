@@ -123,14 +123,19 @@ class _ActivityLine extends ConsumerWidget {
         coins = item['amount'] as int;
       case 'redeem':
         final status = item['status'] as String;
+        final payout = t.redeemPayoutDetail(
+          status,
+          item['payoutReference'] as String?,
+        );
         badge = t.statusLabel(status);
-        badgeColor = status == 'approved'
+        badgeColor = status == 'paid'
             ? DuelColors.green
             : status == 'rejected'
                 ? DuelColors.red
                 : DuelColors.gold;
         title = '${t.badgeRedeem} ${item['walletProviderLabel']}';
         sub = '${item['bdt']} BDT · ${item['walletNumber']}';
+        if (payout.isNotEmpty) sub += ' · $payout';
         coins = -(item['coins'] as int);
       case 'deposit':
         final dStatus = item['status'] as String;

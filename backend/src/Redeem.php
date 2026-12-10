@@ -86,6 +86,7 @@ final class Redeem
             throw ApiError::badRequest("Redeem between $min and $max Pico coin.", 'bad_amount');
         }
         Economy::ensureRedeemableColumn();
+        Economy::ensureBoardColumns();
         $rate = max(1, (int) $c['coinPerBdt']);
         $bdt = intdiv($coins, $rate);
         if ($bdt < 1) {
@@ -152,9 +153,57 @@ final class Redeem
         });
     }
 
+    /** Records a payout already sent through the wallet provider. */
+    public static function markPaid(int $id, string $reference, string $admin): void
+    {
+        $reference = strtoupper(trim($reference));
+        if (preg_match('/\A[A-Z0-9][A-Z0-9._\/-]{0,63}\z/', $reference) !== 1) {
+            throw ApiError::badRequest('Enter a valid payout transaction reference (up to 64 characters).', 'bad_payout_reference');
+        }
+        $payout = Db::transaction(static function () use ($id, $reference, $admin): ?array {
+            $row = Db::one('SELECT * FROM redeem_requests WHERE id = ? FOR UPDATE', [$id]);
+            if ($row === null) {
+                throw ApiError::notFound('Redeem request not found.');
+            }
+            if ($row['status'] === 'paid' && $row['payout_reference'] === $reference) {
+                return null;
+            }
+            if ($row['status'] !== 'approved') {
+                throw ApiError::conflict('Only an approved, unpaid request can be marked paid.', 'redeem_not_approved');
+            }
+            try {
+                Db::run(
+                    "UPDATE redeem_requests SET status = 'paid', payout_reference = ?, paid_at = NOW(), paid_by = ? WHERE id = ?",
+                    [$reference, $admin, $id]
+                );
+            } catch (\PDOException $e) {
+                if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                    throw ApiError::conflict('That transaction reference is already recorded for this wallet provider.', 'payout_reference_used');
+                }
+                throw $e;
+            }
+            return $row;
+        });
+        if ($payout !== null) {
+            try {
+                Push::notifyUser(
+                    (int) $payout['user_id'],
+                    'redeem_paid',
+                    'Redeem paid',
+                    (int) $payout['bdt_amount'] . ' BDT was marked paid. Transaction reference: ' . $reference,
+                    [],
+                    'redeem_paid:' . $id
+                );
+            } catch (\Throwable $e) {
+                error_log('[redeem paid] notification failed for request ' . $id . ': ' . $e->getMessage());
+            }
+        }
+    }
+
     /** Player cancels a pending request before admin review; coins are refunded. */
     public static function cancelByUser(int $userId, int $id): array
     {
+        Economy::ensureBoardColumns();
         return Db::transaction(static function () use ($userId, $id): array {
             $r = Db::one('SELECT * FROM redeem_requests WHERE id = ? FOR UPDATE', [$id]);
             if ($r === null || (int) $r['user_id'] !== $userId) {
@@ -255,12 +304,12 @@ final class Redeem
         }
 
         foreach (Db::all(
-            'SELECT * FROM redeem_requests WHERE user_id = ? ORDER BY id DESC LIMIT ' . $limit,
+            'SELECT * FROM redeem_requests WHERE user_id = ? ORDER BY COALESCE(paid_at, created_at) DESC, id DESC LIMIT ' . $limit,
             [$userId]
         ) as $r) {
             $items[] = [
                 'kind' => 'redeem',
-                'at' => strtotime((string) $r['created_at']) * 1000,
+                'at' => strtotime((string) ($r['paid_at'] ?? $r['created_at'])) * 1000,
             ] + self::publicRow($r);
         }
 
@@ -346,6 +395,8 @@ final class Redeem
             'adminNote' => $r['admin_note'],
             'createdAt' => strtotime((string) $r['created_at']) * 1000,
             'reviewedAt' => $r['reviewed_at'] !== null ? strtotime((string) $r['reviewed_at']) * 1000 : null,
+            'payoutReference' => $r['payout_reference'] ?? null,
+            'paidAt' => isset($r['paid_at']) ? strtotime((string) $r['paid_at']) * 1000 : null,
         ];
     }
 
