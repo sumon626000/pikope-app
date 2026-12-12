@@ -29,10 +29,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
+      - name: Install Flutter 3.44.5 on Windows
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'flutter-3.44.5.zip'
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          curl.exe --fail --show-error --silent --retry 3 --location `
+            https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.44.5-stable.zip `
+            --output $archive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          tar.exe -xf $archive -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $sdk 'bin')
 
       - name: flutter pub get
         run: flutter pub get
