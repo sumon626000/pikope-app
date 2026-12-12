@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: restore-download-apk
-  cancel-in-progress: true
+  group: deploy-apk-hostinger
+  cancel-in-progress: false
 
 jobs:
   restore:
@@ -15,7 +15,7 @@ jobs:
       - name: Download current admin APK
         run: |
           mkdir -p deploy/apk
-          curl -fsSL "https://adminnew.pikope.com/uploads/landing/pikope-latest.apk?v=23" \
+          curl -fsSL "https://adminnew.pikope.com/uploads/landing/pikope-latest.apk?v=${GITHUB_RUN_ID}" \
             -o deploy/apk/pikope-latest.apk
           ls -la deploy/apk/pikope-latest.apk
           test -s deploy/apk/pikope-latest.apk
@@ -28,6 +28,7 @@ jobs:
           password: ${{ secrets.HOSTINGER_WEB_FTP_PASSWORD }}
           local-dir: deploy/apk/
           server-dir: ${{ secrets.HOSTINGER_WEB_FTP_REMOTE_DIR }}/download/
+          state-name: .ftp-deploy-apk-state.json
           log-level: minimal
           exclude: |
             **/.git*
