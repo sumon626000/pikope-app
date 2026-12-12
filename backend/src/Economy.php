@@ -640,6 +640,7 @@ final class Economy
             'levels' => $levels,
             'jackpot' => array_column(self::config()['jackpot'], 'x'),
             'daily' => self::dailyStatus($user),
+            'liveBoard' => self::recentLiveBoard(),
             'cues' => $cues,
             'boardPrices' => ItemCatalog::boards(),
             'coinShop' => [
@@ -657,5 +658,40 @@ final class Economy
                 'channelName' => Push::config()['channelName'],
             ],
         ];
+    }
+
+    /**
+     * Real results from the last 24 hours. The app mixes these into the
+     * demo ticker so the board still moves when the hall is quiet.
+     * @return list<array{name:string,won:bool,game:string}>
+     */
+    public static function recentLiveBoard(): array
+    {
+        $rows = Db::all(
+            "SELECT u.display_name AS name, m.won, m.game
+             FROM match_results m
+             JOIN users u ON u.id = m.user_id
+             WHERE m.created_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+               AND u.is_bot = 0
+               AND u.display_name <> ''
+             ORDER BY m.id DESC
+             LIMIT 40"
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $out[] = [
+                'name' => $name,
+                'won' => (int) $row['won'] === 1,
+                'game' => match ($row['game']) {
+                    'ludo2', 'ludo4' => 'ludo',
+                    default => (string) $row['game'],
+                },
+            ];
+        }
+        return $out;
     }
 }
