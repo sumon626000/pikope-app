@@ -122,6 +122,7 @@ jobs:
           password: ${{ secrets.HOSTINGER_WEB_FTP_PASSWORD }}
           local-dir: deploy/apk/
           server-dir: ${{ secrets.HOSTINGER_WEB_FTP_REMOTE_DIR }}/download/
+          state-name: .ftp-deploy-apk-state.json
           log-level: minimal
 
       - name: Verify APK URLs updated

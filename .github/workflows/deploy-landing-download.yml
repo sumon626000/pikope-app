@@ -41,6 +41,7 @@ jobs:
           password: ${{ secrets.HOSTINGER_WEB_FTP_PASSWORD }}
           local-dir: deploy/download/
           server-dir: ${{ secrets.HOSTINGER_WEB_FTP_REMOTE_DIR }}/download/
+          state-name: .ftp-deploy-landing-state.json
           log-level: minimal
           # Never delete the release APK uploaded by Deploy APK workflow.
           exclude: |
