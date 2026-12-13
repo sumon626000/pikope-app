@@ -146,6 +146,7 @@ jobs:
         run: |
           set -euo pipefail
           expected="$(cat deploy/apk-size.txt)"
+          expected_sha="$(cat deploy/apk-sha256.txt)"
           check_url() {
             local url="$1"
             local label="$2"
@@ -154,8 +155,11 @@ jobs:
               got="$(curl -sI "$url" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-length"{print $2; exit}')"
               echo "$label attempt $i: live=${got:-none} expected=$expected"
               if [[ -n "${got:-}" && "$got" == "$expected" ]]; then
-                echo "$label OK"
-                return 0
+                if curl -fsSL --connect-timeout 15 --max-time 90 "${url}?sha=${expected_sha}" -o deploy/live-check.apk &&
+                  echo "$expected_sha  deploy/live-check.apk" | sha256sum -c -; then
+                  echo "$label OK"
+                  return 0
+                fi
               fi
             done
             return 1

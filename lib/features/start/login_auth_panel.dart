@@ -22,9 +22,11 @@ class LoginAuthPanel extends ConsumerStatefulWidget {
     super.key,
     required this.compact,
     required this.onAuthenticated,
+    this.startInSignUp = false,
   });
 
   final bool compact;
+  final bool startInSignUp;
   final VoidCallback onAuthenticated;
 
   @override
@@ -37,11 +39,22 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
   final _referral = TextEditingController();
   late PhoneCountry _country;
   bool _busy = false;
+  late bool _signupMode;
+  bool _hidePassword = true;
+
+  void _selectMode(bool signup) {
+    setState(() {
+      _signupMode = signup;
+      _error = null;
+    });
+  }
+
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _signupMode = widget.startInSignUp;
     _country = PhoneCountries.defaultCountry();
   }
 
@@ -56,11 +69,16 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
   InputDecoration _field(String label, IconData icon) =>
       DesignAuth.fieldDecoration(label, icon: icon, dense: widget.compact);
 
-  String get _phonePayload => PhoneInput.apiPayload(_phone.text.trim(), _country);
+  String get _phonePayload =>
+      PhoneInput.apiPayload(_phone.text.trim(), _country);
 
   Future<void> _login() async {
     final l10n = ref.read(stringsProvider);
-    final err = PhoneInput.validationMessage(_phone.text.trim(), _country, l10n);
+    final err = PhoneInput.validationMessage(
+      _phone.text.trim(),
+      _country,
+      l10n,
+    );
     if (err != null) {
       setState(() => _error = err);
       return;
@@ -78,7 +96,11 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
 
   Future<void> _signUp() async {
     final l10n = ref.read(stringsProvider);
-    final err = PhoneInput.validationMessage(_phone.text.trim(), _country, l10n);
+    final err = PhoneInput.validationMessage(
+      _phone.text.trim(),
+      _country,
+      l10n,
+    );
     if (err != null) {
       setState(() => _error = err);
       return;
@@ -159,10 +181,24 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
       // the page panel.
       decoration: compact
           ? BoxDecoration(
-              gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3A2A7A), Color(0xFF2E2564), Color(0xFF3A2A7A)]),
-              borderRadius: BorderRadius.circular(8),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF3A2A7A),
+                  Color(0xFF2E2564),
+                  Color(0xFF3A2A7A),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(radius),
               border: Border.all(color: const Color(0xFF8C7CE8), width: 2),
-              boxShadow: const [BoxShadow(color: Color(0xCC000000), blurRadius: 24, offset: Offset(0, 10))],
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xCC000000),
+                  blurRadius: 24,
+                  offset: Offset(0, 10),
+                ),
+              ],
             )
           : panelDecoration(radius: radius, borderWidth: 3, opacity: 1),
       child: Column(
@@ -187,6 +223,31 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
             ),
           ],
           SizedBox(height: compact ? DesignSpacing.x2 : DesignSpacing.x6),
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(s.logIn)),
+              ButtonSegment(value: true, label: Text(s.signUp)),
+            ],
+            selected: {_signupMode},
+            showSelectedIcon: false,
+            style: ButtonStyle(
+              textStyle: WidgetStatePropertyAll(pcText(compact ? 15 : 28)),
+              backgroundColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? const Color(0xFF7345EE)
+                    : const Color(0xFF171632),
+              ),
+              foregroundColor: const WidgetStatePropertyAll(Colors.white),
+              minimumSize: WidgetStatePropertyAll(Size(0, compact ? 44 : 80)),
+              side: const WidgetStatePropertyAll(
+                BorderSide(color: Color(0xFF8174BA)),
+              ),
+            ),
+            onSelectionChanged: _busy
+                ? null
+                : (mode) => _selectMode(mode.single),
+          ),
+          SizedBox(height: compact ? 10 : 20),
           InternationalPhoneField(
             controller: _phone,
             country: _country,
@@ -207,13 +268,34 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
               fontSize: inputSize,
               color: AppColors.text,
             ),
-            obscureText: true,
-            decoration: _field(s.fieldPassword, Icons.lock_rounded),
+            obscureText: _hidePassword,
+            textInputAction: _signupMode && Env.hasBackend
+                ? TextInputAction.next
+                : TextInputAction.done,
+            onSubmitted: _busy || (_signupMode && Env.hasBackend)
+                ? null
+                : (_) => _signupMode ? _signUp() : _login(),
+            decoration: _field(s.fieldPassword, Icons.lock_rounded).copyWith(
+              suffixIcon: IconButton(
+                tooltip: _hidePassword
+                    ? (Localizations.localeOf(context).languageCode == 'bn'
+                          ? '????????? ?????'
+                          : 'Show password')
+                    : (Localizations.localeOf(context).languageCode == 'bn'
+                          ? '????????? ?????'
+                          : 'Hide password'),
+                onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                icon: Icon(
+                  _hidePassword ? Icons.visibility_off : Icons.visibility,
+                ),
+              ),
+            ),
           ),
-          if (Env.hasBackend) ...[
+          if (Env.hasBackend && _signupMode) ...[
             SizedBox(height: compact ? DesignSpacing.x3 : DesignSpacing.x5),
             TextField(
               controller: _referral,
+              onSubmitted: _busy ? null : (_) => _signUp(),
               style: TextStyle(
                 fontFamily: 'sans-serif',
                 fontSize: inputSize,
@@ -229,20 +311,6 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
             ),
           ],
           SizedBox(height: compact ? DesignSpacing.x3 : DesignSpacing.x6),
-          if (compact)
-            Row(
-              children: [
-                Expanded(child: PcButton(label: s.signUp, style: PcButtonStyle.gold, height: btnH + 4, fontSize: btnFont + 3, onPressed: _busy ? null : _signUp)),
-                const SizedBox(width: DesignSpacing.x3),
-                Expanded(child: PcButton(label: s.logIn, style: PcButtonStyle.blue, height: btnH + 4, fontSize: btnFont + 3, onPressed: _busy ? null : _login)),
-              ],
-            )
-          else ...[
-            // Reference sign-in: full-width buttons stacked.
-            PcButton(label: s.logIn, style: PcButtonStyle.blue, height: 116, fontSize: 44, onPressed: _busy ? null : _login),
-            const SizedBox(height: 22),
-            PcButton(label: s.signUp, style: PcButtonStyle.gold, height: 116, fontSize: 44, onPressed: _busy ? null : _signUp),
-          ],
           if (Env.hasBackend) ...[
             const SizedBox(height: 8),
             Align(
@@ -261,12 +329,43 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
                   s.forgotPassword,
                   style: AppText.label(
                     compact ? 14 : 30,
-                    color: AppColors.textDim,
+                    color: const Color(0xFFD1A1FF),
                   ),
                 ),
               ),
             ),
           ],
+          Row(
+            children: [
+              Expanded(
+                child: PcButton(
+                  label: s.logIn,
+                  style: PcButtonStyle.gold,
+                  height: btnH + 4,
+                  fontSize: btnFont + 3,
+                  onPressed: _busy
+                      ? null
+                      : _signupMode
+                      ? () => _selectMode(false)
+                      : _login,
+                ),
+              ),
+              const SizedBox(width: DesignSpacing.x3),
+              Expanded(
+                child: PcButton(
+                  label: s.signUp,
+                  style: PcButtonStyle.blue,
+                  height: btnH + 4,
+                  fontSize: btnFont + 3,
+                  onPressed: _busy
+                      ? null
+                      : _signupMode
+                      ? _signUp
+                      : () => _selectMode(true),
+                ),
+              ),
+            ],
+          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: DesignSpacing.x2),
