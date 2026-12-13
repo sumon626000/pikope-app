@@ -67,6 +67,8 @@ class OnlineGameDriver implements GameLink {
   void Function(ApiException error)? onError;
 
   int _version = 0;
+  int _chatCursor = 0;
+  DateTime _nextChatPoll = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _timer;
   bool _polling = false;
   bool _disposed = false;
@@ -109,7 +111,7 @@ class OnlineGameDriver implements GameLink {
     }
     _lastContact = DateTime.now();
     _timer ??= Timer.periodic(pollInterval, (_) {
-      if (!realtime) poll();
+      if (!realtime || DateTime.now().isAfter(_nextChatPoll)) poll();
       if (DateTime.now().difference(_lastContact) > _offlineAfter) offline.value = true;
     });
     poll();
@@ -162,6 +164,23 @@ class OnlineGameDriver implements GameLink {
       _contact();
       _offerAim(reply);
       if (_deliver(reply)) polledStates++;
+      if (DateTime.now().isAfter(_nextChatPoll)) {
+        _nextChatPoll = DateTime.now().add(const Duration(seconds: 1));
+        final chat = await api.get('/games/$gameId/chat?after=$_chatCursor');
+        if (_disposed) return;
+        for (final raw in chat['chat'] as List? ?? const []) {
+          final event = Map<String, dynamic>.from(raw as Map);
+          final id = event['id'] as int;
+          if (id <= _chatCursor) continue;
+          _chatCursor = id;
+          if (event['s'] == seat) continue;
+          if (event['text'] is String) {
+            onChatText?.call(event['s'] as int, event['text'] as String);
+          } else if (event['m'] is int) {
+            onChat?.call(event['s'] as int, event['m'] as int);
+          }
+        }
+      }
     } on ApiException catch (e) {
       if (e.code != 'network') _contact(); // refused, but the server answered
       if (!_disposed) onError?.call(e);
@@ -230,20 +249,24 @@ class OnlineGameDriver implements GameLink {
     onAim?.call(aim);
   }
 
-  /// Sends a quick-chat preset to the other players. Best effort: dropped
-  /// when there is no live connection.
+  /// Sends quick chat over HTTP so socket and polling players receive it.
   void sendChat(int message) {
-    final sock = _socket;
-    if (sock == null || !sock.connected) return;
-    sock.send({'t': 'chat', 'gameId': gameId, 'm': message});
+    _sendChatHttp({'m': message});
   }
 
   void sendChatText(String text) {
     final t = text.trim();
     if (t.isEmpty) return;
-    final sock = _socket;
-    if (sock == null || !sock.connected) return;
-    sock.send({'t': 'chat', 'gameId': gameId, 'text': t});
+    _sendChatHttp({'text': t});
+  }
+
+  void _sendChatHttp(Map<String, dynamic> message) {
+    if (_disposed) return;
+    api.post('/games/$gameId/chat', message).then((_) {
+      if (!_disposed) _contact();
+    }, onError: (Object error) {
+      if (!_disposed && error is ApiException) onError?.call(error);
+    });
   }
 
   static int? _asInt(Object? v) {

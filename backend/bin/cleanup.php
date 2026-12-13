@@ -48,6 +48,11 @@ $report['wallet drift'] = (int) Db::one(
      )"
 )['n'];
 
+$report['expired chat'] = Db::run(
+    "DELETE s FROM settings s LEFT JOIN games g ON s.k = CONCAT('game_chat:', g.id)
+     WHERE s.k LIKE 'game_chat:%' AND (g.id IS NULL OR g.status <> 'active')"
+)->rowCount();
+
 foreach ($report as $what => $count) {
     echo str_pad($what, 16), $count, "\n";
 }

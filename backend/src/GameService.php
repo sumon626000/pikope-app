@@ -90,6 +90,42 @@ final class GameService
         };
     }
 
+    public static function chat(int $gameId, int $uid, ?array $message = null, int $after = 0): array
+    {
+        $seat = self::seatOf($gameId, $uid);
+        $key = 'game_chat:' . $gameId;
+        if ($message === null) {
+            $row = Db::one('SELECT v FROM settings WHERE k = ?', [$key]);
+            $events = $row === null ? [] : json_decode($row['v'], true);
+            return array_values(array_filter($events, static fn ($event) =>
+                $event['id'] > $after && $event['at'] > self::nowMs() - 10000));
+        }
+        $text = trim((string) ($message['text'] ?? ''));
+        $preset = $message['m'] ?? null;
+        if ($text !== '') {
+            if (strlen($text) > 80 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', $text)) {
+                throw ApiError::badRequest('Message must be at most 80 bytes.');
+            }
+        } elseif (!is_int($preset) || $preset < 0 || $preset > 59) {
+            throw ApiError::badRequest('Invalid chat message.');
+        }
+        return Db::transaction(static function () use ($gameId, $key, $seat, $text, $preset): array {
+            $game = Db::one('SELECT status FROM games WHERE id = ? FOR UPDATE', [$gameId]);
+            if ($game === null || $game['status'] !== 'active') {
+                throw ApiError::conflict('Match has ended.');
+            }
+            $row = Db::one('SELECT v FROM settings WHERE k = ?', [$key]);
+            $events = $row === null ? [] : json_decode($row['v'], true);
+            $last = $events === [] ? 0 : $events[array_key_last($events)]['id'];
+            $event = ['id' => $last + 1, 'at' => self::nowMs(), 's' => $seat];
+            $event += $text !== '' ? ['text' => $text] : ['m' => $preset];
+            $events[] = $event;
+            Db::run('INSERT INTO settings (k,v) VALUES (?,?) ON DUPLICATE KEY UPDATE v=VALUES(v)',
+                [$key, json_encode(array_slice($events, -30))]);
+            return ['ok' => true];
+        });
+    }
+
     /** Poll. Overdue shot clocks are enforced here, whoever happens to ask. */
     public static function get(int $gameId, int $uid, int $since): array
     {

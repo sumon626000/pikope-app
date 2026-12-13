@@ -147,6 +147,12 @@ final class Api
             $method === 'POST' && preg_match('#^/rooms/(\d+)/leave$#', $path, $m) === 1 => RoomService::leave((int) $m[1], Auth::user()),
             $method === 'POST' && preg_match('#^/rooms/(\d+)/rematch$#', $path, $m) === 1 => RoomService::rematch((int) $m[1], Auth::user()),
 
+            $method === 'GET' && preg_match('#^/games/(\d+)/chat$#', $path, $m) === 1 => ['chat' => GameService::chat(
+                (int) $m[1], (int) Auth::user()['id'], null, (int) ($_GET['after'] ?? 0)
+            )],
+            $method === 'POST' && preg_match('#^/games/(\d+)/chat$#', $path, $m) === 1 => self::throttled('chat', 20, 10, static fn (): array => GameService::chat(
+                (int) $m[1], (int) Auth::user()['id'], Http::body()
+            )),
             $method === 'GET' && preg_match('#^/games/(\d+)$#', $path, $m) === 1 => GameService::get(
                 (int) $m[1], (int) Auth::user()['id'], (int) ($_GET['since'] ?? 0)
             ),
