@@ -144,6 +144,20 @@ void main() {
   });
 
   group('physics', () {
+    test('smaller pockets capture inside the lip and leave near misses on board', () {
+      for (final pocket in CarromWorld.pockets) {
+        for (final distance in [34.0, 40.0]) {
+          final w = CarromWorld();
+          w.gone[1] = false;
+          w.x[1] = pocket[0] + (pocket[0] < 500 ? distance : -distance);
+          w.y[1] = pocket[1];
+          w.step();
+          expect(w.gone[1], distance < 35,
+              reason: 'pocket $pocket, distance $distance');
+        }
+      }
+    });
+
     test('a stroke comes to rest and a straight shot drops the far piece or stops', () {
       final w = CarromWorld()..setDiscs(CarromWorld.opening());
       w.placeStriker(0, 500);

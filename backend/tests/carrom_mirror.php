@@ -5,7 +5,9 @@ declare(strict_types=1);
 // opening layout and prints, per stroke, [pocketed, strikerPocketed, discs].
 // test/carrom_test.dart runs the same strokes in Dart and compares.
 
-require dirname(__DIR__) . '/src/bootstrap.php';
+// The simulation needs no database; avoid application seeding in this test.
+require dirname(__DIR__) . '/src/Game/CarromPhysics.php';
+ini_set('serialize_precision', '-1');
 
 use App\Game\CarromPhysics;
 

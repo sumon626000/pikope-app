@@ -225,7 +225,7 @@ class CarromBoardPainter extends CustomPainter {
     // ---- pockets: holes sunk into the corners ------------------------------
     for (final p in CarromWorld.pockets) {
       final c = at(p[0], p[1]);
-      final r = 52 * u;
+      final r = p[2] * (52 / 50) * u;
       canvas.drawCircle(c + Offset(u * 2, u * 3), r + u * 2, Paint()..color = const Color(0x77000000)..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 6));
       canvas.drawCircle(c, r, Paint()..shader = RadialGradient(center: const Alignment(0.25, 0.3), radius: 0.95, colors: const [Color(0xFF060606), Color(0xFF151515), Color(0xFF3C3C3C)], stops: const [0, 0.65, 1]).createShader(Rect.fromCircle(center: c, radius: r)));
       // Lip of the hole.

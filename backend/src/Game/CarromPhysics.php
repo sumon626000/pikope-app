@@ -37,15 +37,15 @@ final class CarromPhysics
     public const BASE_MIN_X = 220.0;
     public const BASE_MAX_X = 780.0;
 
-    /** Corner pockets: centre x, centre y, capture radius. */
+    /** Corner pockets: centre x, centre y, capture radius (70% of the original 50). */
     public const POCKETS = [
-        [36.0, 36.0, 50.0], [964.0, 36.0, 50.0], [36.0, 964.0, 50.0], [964.0, 964.0, 50.0],
+        [36.0, 36.0, 35.0], [964.0, 36.0, 35.0], [36.0, 964.0, 35.0], [964.0, 964.0, 35.0],
     ];
 
     /** Cushion segments: ax, ay, bx, by, normal x, normal y. */
     private const CUSHIONS = [
-        [80.0, 0.0, 920.0, 0.0, 0.0, 1.0], [80.0, 1000.0, 920.0, 1000.0, 0.0, -1.0],
-        [0.0, 80.0, 0.0, 920.0, 1.0, 0.0], [1000.0, 80.0, 1000.0, 920.0, -1.0, 0.0],
+        [65.0, 0.0, 935.0, 0.0, 0.0, 1.0], [65.0, 1000.0, 935.0, 1000.0, 0.0, -1.0],
+        [0.0, 65.0, 0.0, 935.0, 1.0, 0.0], [1000.0, 65.0, 1000.0, 935.0, -1.0, 0.0],
     ];
 
     /** @var list<float> */

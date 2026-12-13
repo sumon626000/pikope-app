@@ -48,15 +48,15 @@ class CarromWorld {
   static const double baseMinX = 220;
   static const double baseMaxX = 780;
 
-  /// Corner pockets: centre and capture radius.
+  /// Corner pockets: centre and capture radius (70% of the original 50).
   static const List<List<double>> pockets = [
-    [36, 36, 50], [964, 36, 50], [36, 964, 50], [964, 964, 50],
+    [36, 36, 35], [964, 36, 35], [36, 964, 35], [964, 964, 35],
   ];
 
   /// Cushions: ax, ay, bx, by, inward normal x, y (gaps are the pocket mouths).
   static const List<List<double>> cushions = [
-    [80, 0, 920, 0, 0, 1], [80, 1000, 920, 1000, 0, -1],
-    [0, 80, 0, 920, 1, 0], [1000, 80, 1000, 920, -1, 0],
+    [65, 0, 935, 0, 0, 1], [65, 1000, 935, 1000, 0, -1],
+    [0, 65, 0, 935, 1, 0], [1000, 65, 1000, 935, -1, 0],
   ];
 
   final List<double> x = [];
