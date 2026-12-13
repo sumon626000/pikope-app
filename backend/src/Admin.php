@@ -1772,7 +1772,8 @@ CSS;
             'minCoins' => (int) ($_POST['minCoins'] ?? 300),
             'maxCoins' => (int) ($_POST['maxCoins'] ?? 200000),
             'maxPendingPerUser' => (int) ($_POST['maxPendingPerUser'] ?? 2),
-            'coinPerBdt' => (int) ($_POST['coinPerBdt'] ?? 1),
+            'coinPerBdt' => 1,
+            'pageText' => $_POST['pageText'] ?? [],
         ]);
         self::back('/admin/redeems', 'Redeem settings saved.');
     }
@@ -1826,8 +1827,15 @@ CSS;
             '<label>Min Pico coin<input type="number" name="minCoins" value="', self::e($c['minCoins']), '"></label>',
             '<label>Max Pico coin<input type="number" name="maxCoins" value="', self::e($c['maxCoins']), '"></label>',
             '<label>Max pending / player<input type="number" name="maxPendingPerUser" value="', self::e($c['maxPendingPerUser']), '"></label>',
-            '<label>Coin per 1 BDT<input type="number" name="coinPerBdt" value="', self::e($c['coinPerBdt']), '"></label>',
-            '</div><button>Save redeem settings</button></form></div></section>',
+            '<p>1 Piko Coin = 1 BDT (fixed).</p>',
+            '</div><h3>Redeem page text</h3><p>Leave empty to use the default translated text.</p>';
+        foreach (Redeem::TEXT_FIELDS as $key => $label) {
+            foreach (['en' => 'English', 'bn' => 'Bangla'] as $lang => $language) {
+                echo '<label>', self::e($label . ' ? ' . $language), '<textarea maxlength="500" name="pageText[', self::e($key), '][', $lang, ']">',
+                    self::e($c['pageText'][$key][$lang] ?? ''), '</textarea></label>';
+            }
+        }
+        echo '<button>Save redeem settings</button></form></div></section>',
             '<section class="section"><h2>Requests</h2>', self::tableScrollOpen(),
             '<table class="one"><tr><th>ID<th>Player<th>Phone<th>Pico coin<th>BDT<th>Wallet<th>Number<th>Status<th>Time<th>Balance<th>Action</tr>';
         foreach ($rows as $r) {

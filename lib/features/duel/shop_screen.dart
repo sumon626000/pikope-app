@@ -1151,11 +1151,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
   int? get _coinAmount =>
       int.tryParse(_coins.text.replaceAll(RegExp(r'\D'), ''));
 
-  int get _bdt {
-    final c = _coinAmount ?? 0;
-    final rate = widget.config.coinPerBdt;
-    return rate <= 0 ? c : c ~/ rate;
-  }
+  int get _bdt => _coinAmount ?? 0;
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -1233,7 +1229,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
     if (!cfg.enabled) {
       return Center(
         child: Text(
-          t.redeemTurnedOff,
+          _pageText(t, 'redeemTurnedOff', t.redeemTurnedOff),
           style: AppText.label(
             22,
             color: DuelColors.dim,
@@ -1283,6 +1279,12 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
     );
   }
 
+  String _pageText(AppStrings t, String key, String fallback) {
+    final values = widget.config.pageText[key];
+    final value = values is Map ? values[t.isBn ? 'bn' : 'en'] : null;
+    return value is String && value.trim().isNotEmpty ? value : fallback;
+  }
+
   Widget _redeemTabFields({
     required AppStrings t,
     required RedeemConfig cfg,
@@ -1311,7 +1313,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  t.redeemPendingTitle,
+                  _pageText(t, 'redeemPendingTitle', t.redeemPendingTitle),
                   style: AppText.label(
                     phone ? 12 : 22,
                     color: DuelColors.silver,
@@ -1331,7 +1333,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
         ),
         if (!phone)
           Text(
-            t.cashOutTitle,
+            _pageText(t, 'cashOutTitle', t.cashOutTitle),
             style: AppText.label(
               36,
               color: DuelColors.gold,
@@ -1345,7 +1347,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
             children: [
               Expanded(
                 child: _RedeemBalanceCard(
-                  title: t.mainBalanceShort,
+                  title: _pageText(t, 'mainBalanceTitle', t.mainBalanceShort),
                   amount: formatCoins(mainBalance),
                   accent: DuelColors.silver,
                   compact: true,
@@ -1354,7 +1356,11 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
               const SizedBox(width: 6),
               Expanded(
                 child: _RedeemBalanceCard(
-                  title: t.redeemAvailableShort,
+                  title: _pageText(
+                    t,
+                    'redeemAvailableTitle',
+                    t.redeemAvailableShort,
+                  ),
                   amount: formatCoins(redeemAvailable),
                   accent: DuelColors.gold,
                   compact: true,
@@ -1364,42 +1370,30 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
           )
         else ...[
           _RedeemBalanceCard(
-            title: t.mainBalanceTitle,
+            title: _pageText(t, 'mainBalanceTitle', t.mainBalanceTitle),
             amount: formatCoins(mainBalance),
             accent: DuelColors.silver,
           ),
           const SizedBox(height: 12),
           _RedeemBalanceCard(
-            title: t.redeemAvailableTitle,
+            title: _pageText(t, 'redeemAvailableTitle', t.redeemAvailableTitle),
             amount: formatCoins(redeemAvailable),
             accent: DuelColors.gold,
           ),
         ],
         SizedBox(height: phone ? 4 : 14),
         Text(
-          t.redeemWinOnlyHint,
-          maxLines: phone ? 2 : null,
-          overflow: phone ? TextOverflow.ellipsis : null,
-          style: AppText.label(phone ? 9 : 18, color: DuelColors.dim),
+          _pageText(t, 'redeemWinOnlyHint', t.redeemWinOnlyHint),
+          style: AppText.label(phone ? 10 : 18, color: DuelColors.dim),
         ),
         SizedBox(height: phone ? 4 : 10),
         Text(
-          t.redeemRateHint(cfg.coinPerBdt),
+          t.redeemRateHint(1),
           maxLines: phone ? 2 : null,
           overflow: phone ? TextOverflow.ellipsis : null,
           style: AppText.label(phone ? 9 : 18, color: DuelColors.dim),
         ),
-        SizedBox(height: phone ? 2 : 6),
-        Text(
-          t.redeemUsdRateHint(cfg.coinsPerUsd),
-          maxLines: phone ? 2 : null,
-          overflow: phone ? TextOverflow.ellipsis : null,
-          style: AppText.label(
-            phone ? 9 : 18,
-            color: DuelColors.gold,
-            weight: FontWeight.w700,
-          ),
-        ),
+
         SizedBox(height: phone ? 6 : 22),
         TextField(
           controller: _coins,
@@ -1407,7 +1401,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
           keyboardType: TextInputType.number,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: pcFieldDecoration(
-            label: t.coinAmountLabel,
+            label: _pageText(t, 'coinAmountLabel', t.coinAmountLabel),
             hint: redeemCap >= cfg.minCoins
                 ? '${cfg.minCoins} – ${formatCoins(redeemCap)}'
                 : t.notEnoughRedeemable,
@@ -1427,7 +1421,10 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
         ),
         if (!phone) ...[
           const SizedBox(height: 18),
-          Text(t.walletType, style: AppText.label(20, color: DuelColors.dim)),
+          Text(
+            _pageText(t, 'walletType', t.walletType),
+            style: AppText.label(20, color: DuelColors.dim),
+          ),
           const SizedBox(height: 10),
         ],
         Wrap(
@@ -1466,7 +1463,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
           maxLength: 14,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: pcFieldDecoration(
-            label: t.walletNumber,
+            label: _pageText(t, 'walletNumber', t.walletNumber),
             hint: '01XXXXXXXXX',
             phone: phone,
             accent: DuelColors.silver,
@@ -1483,7 +1480,11 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
         GameButton(
           label: _busy
               ? t.sending
-              : (phone ? t.submitRedeemShort : t.submitRedeem),
+              : _pageText(
+                  t,
+                  'submitRedeem',
+                  phone ? t.submitRedeemShort : t.submitRedeem,
+                ),
           height: phone ? 36 : 88,
           fontSize: phone ? 12 : 26,
           onPressed: _busy ? null : _submit,

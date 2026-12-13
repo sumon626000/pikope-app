@@ -12,6 +12,7 @@ final class Redeem
         'maxCoins' => 200000,
         'maxPendingPerUser' => 2,
         'coinPerBdt' => 1,
+        'pageText' => [],
     ];
 
     public const PROVIDERS = ['bkash' => 'bKash', 'nagad' => 'Nagad', 'rocket' => 'Rocket'];
@@ -45,20 +46,13 @@ final class Redeem
     public static function publicConfig(): array
     {
         $c = self::config();
-        $fx = class_exists(UsdMarketRate::class) ? UsdMarketRate::public() : [
-            'bdtPerUsd' => 125.0,
-            'coinsPerUsd' => max(1, (int) $c['coinPerBdt'] * 125),
-            'source' => 'fallback',
-        ];
         return [
             'enabled' => (bool) $c['enabled'],
             'minCoins' => (int) $c['minCoins'],
             'maxCoins' => (int) $c['maxCoins'],
             'maxPendingPerUser' => (int) $c['maxPendingPerUser'],
             'coinPerBdt' => (int) $c['coinPerBdt'],
-            'bdtPerUsd' => (float) $fx['bdtPerUsd'],
-            'coinsPerUsd' => (int) $fx['coinsPerUsd'],
-            'usdRateSource' => (string) ($fx['source'] ?? 'fallback'),
+            'pageText' => $c['pageText'],
             'providers' => array_map(
                 static fn (string $id, string $label): array => ['id' => $id, 'label' => $label],
                 array_keys(self::PROVIDERS),
@@ -387,6 +381,32 @@ final class Redeem
     }
 
     /** @param array<string,mixed> $raw */
+    public const TEXT_FIELDS = [
+        'cashOutTitle' => 'Page title',
+        'redeemWinOnlyHint' => 'Instructions',
+        'coinAmountLabel' => 'Coin amount label',
+        'walletType' => 'Wallet type label',
+        'walletNumber' => 'Wallet number label',
+        'submitRedeem' => 'Submit button',
+        'redeemPendingTitle' => 'Pending requests heading',
+        'redeemTurnedOff' => 'Disabled message',
+        'mainBalanceTitle' => 'Main balance label',
+        'redeemAvailableTitle' => 'Redeemable balance label',
+    ];
+
+    private static function normalizeText(mixed $text): array
+    {
+        $result = [];
+        if (!is_array($text)) return $result;
+        foreach (self::TEXT_FIELDS as $key => $label) {
+            foreach (['en', 'bn'] as $lang) {
+                $value = $text[$key][$lang] ?? '';
+                $result[$key][$lang] = is_string($value) ? mb_substr(trim($value), 0, 500) : '';
+            }
+        }
+        return $result;
+    }
+
     private static function normalize(array $raw): array
     {
         return [
@@ -394,7 +414,8 @@ final class Redeem
             'minCoins' => max(100, min(10_000_000, (int) ($raw['minCoins'] ?? 300))),
             'maxCoins' => max(100, min(50_000_000, (int) ($raw['maxCoins'] ?? 200000))),
             'maxPendingPerUser' => max(1, min(10, (int) ($raw['maxPendingPerUser'] ?? 2))),
-            'coinPerBdt' => max(1, min(1000, (int) ($raw['coinPerBdt'] ?? 1))),
+            'coinPerBdt' => 1,
+            'pageText' => self::normalizeText($raw['pageText'] ?? []),
         ];
     }
 }

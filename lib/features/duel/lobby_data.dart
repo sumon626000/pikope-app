@@ -233,37 +233,27 @@ class RedeemConfig {
     required this.maxCoins,
     required this.maxPendingPerUser,
     required this.coinPerBdt,
-    this.bdtPerUsd = 125,
-    this.coinsPerUsd = 125,
-    this.usdRateSource = 'fallback',
     required this.providers,
+    this.pageText = const {},
   });
 
+  final Map<String, dynamic> pageText;
   final bool enabled;
   final int minCoins;
   final int maxCoins;
   final int maxPendingPerUser;
   final int coinPerBdt;
-  final double bdtPerUsd;
-  final int coinsPerUsd;
-  final String usdRateSource;
   final List<({String id, String label})> providers;
 
   factory RedeemConfig.fromJson(Map<String, dynamic> j) {
-    final coinPerBdt = j['coinPerBdt'] as int? ?? 1;
-    final bdtPerUsd = (j['bdtPerUsd'] as num?)?.toDouble() ?? 125.0;
-    final coinsPerUsd =
-        j['coinsPerUsd'] as int? ??
-        (bdtPerUsd * coinPerBdt).round().clamp(1, 1000000);
+    const coinPerBdt = 1;
     return RedeemConfig(
       enabled: j['enabled'] as bool? ?? false,
       minCoins: j['minCoins'] as int? ?? 300,
       maxCoins: j['maxCoins'] as int? ?? 200000,
       maxPendingPerUser: j['maxPendingPerUser'] as int? ?? 2,
       coinPerBdt: coinPerBdt,
-      bdtPerUsd: bdtPerUsd,
-      coinsPerUsd: coinsPerUsd,
-      usdRateSource: j['usdRateSource'] as String? ?? 'fallback',
+      pageText: Map<String, dynamic>.from(j['pageText'] as Map? ?? const {}),
       providers: [
         for (final p
             in (j['providers'] as List? ?? const [])
