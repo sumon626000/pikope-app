@@ -508,7 +508,6 @@ class _DuelHomeScreenState extends ConsumerState<DuelHomeScreen>
                               92,
                             ),
                             art: const FloatBob(child: LudoHeroArt()),
-                            crown: true,
                             onTap: () => _open(const LudoLobbyScreen()),
                           ),
                           HeroTile(

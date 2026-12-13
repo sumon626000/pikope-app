@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../core/design/design.dart';
+import '../../core/duel_ui.dart' show PikoCoinIcon;
 import 'home_portrait_widgets.dart' show pcText;
 
 /// One row on the home live board.
@@ -13,12 +14,14 @@ class LiveLine {
     required this.won,
     required this.game,
     this.isDemo = false,
+    this.demoCoins,
   });
 
   final String name;
   final bool won;
   final String game;
   final bool isDemo;
+  final int? demoCoins;
 }
 
 const _firstNames = [
@@ -119,6 +122,7 @@ List<LiveLine> buildLiveLines({
         won: won,
         game: _games[rng.nextInt(3)],
         isDemo: true,
+        demoCoins: [100, 250, 500, 1000, 2500, 5000][rng.nextInt(6)],
       ),
     );
   }
@@ -333,12 +337,29 @@ class _LiveRow extends StatelessWidget {
         ),
         if (line.isDemo) ...[
           const SizedBox(width: 8),
-          Text(
-            demoLabel,
-            style: pcText(
-              18,
-              color: const Color(0xFFC8B9F0),
-              weight: FontWeight.w800,
+          Tooltip(
+            message: demoLabel,
+            child: SizedBox(
+              width: 106,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const PikoCoinIcon(size: 22),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${line.demoCoins ?? 100}',
+                      style: pcText(
+                        20,
+                        color: const Color(0xFFFFD76A),
+                        weight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],

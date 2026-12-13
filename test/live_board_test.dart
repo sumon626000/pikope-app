@@ -43,7 +43,7 @@ void main() {
         ),
       ),
     );
-    final demoLabels = find.text('DEMO');
+    final demoLabels = find.byType(Tooltip);
     expect(demoLabels, findsNWidgets(2));
     final originalPosition = tester.getTopLeft(demoLabels.first);
     await tester.pump(const Duration(seconds: 3));
