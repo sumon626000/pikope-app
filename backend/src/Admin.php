@@ -1233,25 +1233,25 @@ CSS;
             '<option value="0"', self::on($u['name_set']) ? '' : ' selected', '>No</option></select></label>',
             '</div><p></p><button>Save profile</button></form></div></section>';
 
-        echo '<section class="section"><h2>Balance</h2><p class="hint">Add, subtract, or set exact coins or gems. Logged in wallet history; balance cannot go below zero.</p><div class="card"><div class="row">';
+        echo '<section class="section"><h2>Main balance (play coins)</h2><p class="hint">Main coins can be used to play. Only winnings become redeemable. Changes are recorded in wallet history.</p><div class="card"><div class="row">';
         foreach (['add' => 'Add', 'subtract' => 'Subtract', 'set' => 'Set exact'] as $mode => $label) {
             echo '<form method="post" action="', self::e($base), '/admin/adjust">', self::csrfField($csrf),
                 '<input type="hidden" name="id" value="', self::e($id), '">',
                 '<input type="hidden" name="mode" value="', $mode, '">',
                 '<label>', self::e($label), ' <input type="number" name="amount" required style="width:120px"></label> ',
-                '<label>Currency <select name="currency"><option value="coins">coins</option><option value="gems">gems</option></select></label> ',
+                '<label>Currency <select name="currency"><option value="coins">Main balance (play only)</option><option value="gems">Gems</option></select></label> ',
                 '<label>Reason <input name="reason" maxlength="30" placeholder="support"></label> ',
                 '<button>', self::e($label), '</button></form>';
         }
         echo '</div></div></section>';
 
-        echo '<section class="section"><h2>Add available redeem coins</h2><div class="card">',
-            '<p>Adds the same amount to main balance and available redeem balance. 1 Piko Coin = 1 BDT.</p>',
+        echo '<section class="section"><h2>Redeem balance (play or redeem)</h2><div class="card">',
+            '<p>These coins can be played or redeemed immediately. They increase total main balance and its available redeem amount together. 1 Piko Coin = 1 BDT.</p>',
             '<form method="post" action="', self::e($base), '/admin/redeemable/add">', self::csrfField($csrf),
             '<input type="hidden" name="id" value="', (int) $id, '">',
             '<label>Redeemable coins<input type="number" name="amount" min="1" max="10000000" step="1" required></label>',
             '<label>Reason<input name="reason" maxlength="30" required></label>',
-            '<button>Add redeemable coins</button></form></div></section>';
+            '<button>Add to redeem balance</button></form></div></section>';
 
         echo '<section class="section"><div class="row"><form method="post" action="', self::e($base), '/admin/ban">', self::csrfField($csrf),
             '<input type="hidden" name="id" value="', self::e($id), '">',
