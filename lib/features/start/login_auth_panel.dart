@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../../core/design/pool_city.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -133,6 +134,11 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
       ref
           .read(settingsProvider.notifier)
           .update((s) => s.copyWith(onboarded: true));
+      if (kIsWeb) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('To claim a joining bonus, sign in to this account in the Android APK. Claimed coins are available on Web and APK.')),
+        );
+      }
       widget.onAuthenticated();
     } on ApiException catch (e) {
       if (mounted) {

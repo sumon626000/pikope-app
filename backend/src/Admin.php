@@ -2425,7 +2425,7 @@ CSS;
             '<label>Win payout % <span class="muted">(1v1: stake 100 → win ', self::e(Economy::winnerPrize(100, 2)), ' at current setting)</span>',
             '<input type="number" name="winPayoutPercent" min="50" max="300" required value="', self::e($c['winPayoutPercent'] ?? 200), '"></label>',
             '<label>Joining balance (new accounts)<input type="number" name="startCoins" min="0" max="100000000" required value="', self::e($c['startCoins']), '"></label>',
-            '</div>',
+            '</div><p class="hint">Joining bonus is claimed once through the Android APK. Web accounts claim by signing in to the APK. Main play coins only. 0 disables grants. Device IDs are not hardware-attested.</p>',
             '<p class="hint"><b>Win payout</b> controls how much the winner gets in Pool / Ludo / Carrom. ',
             '200 = full pot (100 stake → 200 win). 180 = 100 stake → 180 win. House keeps the rest + the entry fee. ',
             'Billiard poker still uses the jackpot table below.</p></div>';

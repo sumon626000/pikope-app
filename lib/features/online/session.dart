@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/app_state.dart';
 import '../../core/env.dart';
+import '../../core/bonus_device.dart';
 import '../../core/web_play.dart';
 import '../../data/api_client.dart';
 import '../../core/bd_phone.dart';
@@ -499,11 +500,13 @@ class SessionNotifier extends Notifier<SessionState> {
       final r = await _api.post('/auth/register', body);
       final token = r['token'] as String? ?? _api.token!;
       _adopt(r['user'] as Map<String, dynamic>, token: token);
+      await claimJoiningBonus();
       return;
     }
     final name = (displayName ?? ref.read(settingsProvider).name).trim();
     final r = await _api.post('/auth/register', {...body, 'displayName': name});
     _adopt(r['user'] as Map<String, dynamic>, token: r['token'] as String);
+    await claimJoiningBonus();
   }
 
   Future<void> login(String phoneLocal, String password) async {
@@ -518,9 +521,26 @@ class SessionNotifier extends Notifier<SessionState> {
         'password': password,
       });
       _adopt(r['user'] as Map<String, dynamic>, token: r['token'] as String);
+      await claimJoiningBonus();
     } catch (_) {
       _api.token = previous;
       rethrow;
+    }
+  }
+
+  Future<void> claimJoiningBonus() async {
+    final deviceKey = await bonusDeviceKey();
+    if (deviceKey == null || !deviceKey.startsWith('android:')) return;
+    final token = _api.token;
+    try {
+      final result = await _api
+          .post('/bonus/claim', {'bonusDeviceKey': deviceKey})
+          .timeout(const Duration(seconds: 8));
+      if (_api.token == token) {
+        _adopt(result['user'] as Map<String, dynamic>, token: token);
+      }
+    } catch (_) {
+      // A bonus service outage must not prevent account login.
     }
   }
 

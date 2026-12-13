@@ -82,6 +82,7 @@ final class Api
             $method === 'POST' && $path === '/auth/forgot' => self::forgot(),
             $method === 'POST' && $path === '/auth/reset' => self::resetPassword(),
 
+            $method === 'POST' && $path === '/bonus/claim' => WelcomeBonus::claim(Auth::user(), Http::str('bonusDeviceKey', 80, false)),
             $method === 'GET' && $path === '/me' => ['user' => Auth::publicUser(Auth::user())],
             $method === 'PATCH' && $path === '/me' => self::updateMe(),
             $method === 'POST' && $path === '/me/avatar' => self::uploadAvatar(),
@@ -198,7 +199,7 @@ final class Api
         $avatar = self::cleanAvatar(Http::str('avatar', 255, false)) ?? 'asset:avatar_1';
         Db::run('INSERT INTO users (display_name, avatar, is_guest, name_set, coins) VALUES (?, ?, 1, 1, 0)', [$name, $avatar]);
         $id = Db::lastId();
-        Economy::move($id, (int) Economy::config()['startCoins'], 'welcome');
+
         return self::session($id);
     }
 
@@ -214,6 +215,7 @@ final class Api
         if (Db::one('SELECT id FROM users WHERE phone = ?', [$phone]) !== null) {
             throw ApiError::conflict('That mobile number is already registered', 'phone_taken');
         }
+        WelcomeBonus::setup();
         $hash = password_hash($password, PASSWORD_DEFAULT);
         if (Http::bearer() !== null) {
             $guest = Auth::user();
@@ -221,6 +223,7 @@ final class Api
                 throw ApiError::conflict('This account already has a login', 'not_guest');
             }
             Db::run('UPDATE users SET phone = ?, password_hash = ?, is_guest = 0, email = NULL WHERE id = ?', [$phone, $hash, $guest['id']]);
+            WelcomeBonus::eligible((int) $guest['id']);
             Auth::attachReferral((int) $guest['id'], Http::str('referralCode', 8, false), true);
             return ['token' => Http::bearer(), 'user' => Auth::publicUser(Db::one('SELECT * FROM users WHERE id = ?', [$guest['id']]))];
         }
@@ -228,7 +231,8 @@ final class Api
         Auth::assertReferralAvailable(Http::str('referralCode', 8, false));
         Db::run('INSERT INTO users (phone, password_hash, display_name, is_guest, name_set, coins) VALUES (?, ?, ?, 0, 1, 0)', [$phone, $hash, $name]);
         $id = Db::lastId();
-        Economy::move($id, (int) Economy::config()['startCoins'], 'welcome');
+
+        WelcomeBonus::eligible($id);
         Auth::attachReferral($id, Http::str('referralCode', 8, false));
         return self::session($id);
     }
