@@ -18,6 +18,7 @@ import '../../game/ludo/ludo_rules.dart';
 import '../duel/match_overlays.dart';
 import '../game/widgets/overlays.dart';
 import '../misc/how_to_play_screen.dart';
+import '../online/match_notice.dart';
 import '../online/game_link.dart';
 import '../online/opponent_presence.dart';
 import '../online/session.dart';
@@ -408,7 +409,7 @@ class _LudoScreenState extends ConsumerState<LudoScreen>
       ],
       bet: widget.config.bet,
       reason: ref.read(stringsProvider).formatMatchWinReason(state.winReason),
-      onBack: () => Navigator.of(context).pop(),
+      onBack: () => continueAfterMatchNotice(context, ref, () => Navigator.of(context).pop()),
     );
   }
 }

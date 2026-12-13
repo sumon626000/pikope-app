@@ -19,6 +19,7 @@ import '../../game/physics/vec2.dart';
 import '../duel/match_overlays.dart';
 import '../game/widgets/overlays.dart';
 import '../misc/how_to_play_screen.dart';
+import '../online/match_notice.dart';
 import '../online/game_link.dart';
 import '../online/opponent_presence.dart';
 import '../online/session.dart';
@@ -340,7 +341,7 @@ class _CarromScreenState extends ConsumerState<CarromScreen> with SingleTickerPr
       ],
       bet: widget.config.bet,
       reason: ref.read(stringsProvider).formatMatchWinReason(state.winReason),
-      onBack: () => Navigator.of(context).pop(),
+      onBack: () => continueAfterMatchNotice(context, ref, () => Navigator.of(context).pop()),
     );
   }
 }

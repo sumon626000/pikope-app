@@ -46,6 +46,11 @@ final class Admin
                     self::savePlayer();
                 case '/admin/player/signout':
                     self::signOut();
+                case '/admin/match-notice':
+                    self::publishMatchNotice();
+                case '/admin/match-notice/off':
+                    MatchNotice::stop();
+                    self::back('/admin/notices', 'Match popup stopped.');
                 case '/admin/notice':
                     self::createNotice();
                 case '/admin/notice/off':
@@ -463,6 +468,26 @@ final class Admin
         self::back('/admin/player?id=' . $id, 'Player signed out on all devices.');
     }
 
+    private static function publishMatchNotice(): never
+    {
+        $title = trim((string) ($_POST['title'] ?? ''));
+        $body = trim((string) ($_POST['body'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 80 || mb_strlen($body) > 500) {
+            self::fail('Enter a title (max 80) and optional text (max 500).', '/admin/notices');
+        }
+        try {
+            $image = MatchNotice::compress($_FILES['image'] ?? []);
+        } catch (\InvalidArgumentException $e) {
+            self::fail($e->getMessage(), '/admin/notices');
+        }
+        $preview = trim((string) ($_POST['preview_user_id'] ?? ''));
+        if ($preview !== '' && (!ctype_digit($preview) || !Db::one('SELECT id FROM users WHERE id = ? AND is_guest = 0', [(int) $preview]))) {
+            self::fail('Enter a registered player ID or leave the preview field empty.', '/admin/notices');
+        }
+        MatchNotice::publish($title, $body, $image, $preview === '' ? null : (int) $preview);
+        self::back('/admin/notices', 'Match popup published.');
+    }
+
     private static function createNotice(): never
     {
         $title = trim((string) ($_POST['title'] ?? ''));
@@ -547,7 +572,7 @@ final class Admin
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: same-origin');
         header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
-        header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+        header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
         echo '<!doctype html><html lang="en"><head><meta charset="utf-8">',
             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
             '<meta name="robots" content="noindex,nofollow">',
@@ -2562,6 +2587,24 @@ CSS;
         $notices = Db::all('SELECT id, title, body, kind, active, created_at, expires_at FROM notices ORDER BY id DESC LIMIT 100');
         self::begin('Notices', 'notices');
         self::pageLead('"news" = in-app inbox. "banner" = also on the home screen.');
+        $matchNotice = MatchNotice::current();
+        echo '<section class="section"><h2>After-match popup</h2><div class="card">',
+            '<p>One popup per account per Dhaka time slot, five slots per day.</p>';
+        if ($matchNotice !== null) {
+            echo '<p><strong>Active: ', self::e($matchNotice['title']), '</strong>',
+                $matchNotice['preview_user_id'] === null ? ' (all players)' : ' (preview player #' . (int) $matchNotice['preview_user_id'] . ')', '</p>';
+            if ($matchNotice['image'] !== null) {
+                echo '<img alt="Current banner" style="max-width:240px;width:100%;height:auto" src="data:image/webp;base64,', base64_encode($matchNotice['image']), '">';
+            }
+            echo '<form method="post" action="', self::e($base), '/admin/match-notice/off">', self::csrfField($csrf),
+                '<button class="ghost">Stop popup</button></form>';
+        }
+        echo '<form method="post" enctype="multipart/form-data" action="', self::e($base), '/admin/match-notice">', self::csrfField($csrf),
+            '<div class="grid"><label class="span2">Title<input name="title" maxlength="80" required></label>',
+            '<label class="span2">Details<textarea name="body" rows="4" maxlength="500"></textarea></label>',
+            '<label class="span2">Banner image (JPG, PNG or WebP)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>',
+            '<label class="span2">Preview player ID (leave empty for all players)<input name="preview_user_id" inputmode="numeric" pattern="[0-9]+"></label>',
+            '</div><p>Images are resized and saved as WebP, up to 400 KB.</p><button>Publish popup</button></form></div></section>';
         echo '<section class="section"><div class="card"><form method="post" action="', self::e($base), '/admin/notice">', self::csrfField($csrf),
             '<div class="grid"><label class="span2">Title<input name="title" maxlength="80" required></label>',
             '<label class="span2">Body<textarea name="body" rows="4" maxlength="500" required></textarea></label>',

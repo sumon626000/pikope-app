@@ -122,6 +122,7 @@ final class Api
             $method === 'POST' && $path === '/deposit/zinipay/finish' => self::throttled('zini', 40, 3600, self::ziniPayFinish(...)),
             $method === 'POST' && $path === '/deposit/nowpayments/start' => self::throttled('nowpay', 20, 3600, self::nowPaymentsStart(...)),
             $method === 'POST' && $path === '/deposit/nowpayments/finish' => self::throttled('nowpay', 40, 3600, self::nowPaymentsFinish(...)),
+            $method === 'POST' && $path === '/match-notice/claim' => MatchNotice::claim(Auth::user()),
             $method === 'GET' && $path === '/notices' => self::notices(),
             $method === 'GET' && $path === '/me/notifications' => self::notifications(),
             $method === 'POST' && $path === '/me/notifications/read' => self::readNotifications(),

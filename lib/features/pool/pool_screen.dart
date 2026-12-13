@@ -20,6 +20,7 @@ import '../game/widgets/table_view.dart';
 import '../../data/api_client.dart';
 import '../../data/app_game.dart';
 import '../misc/how_to_play_screen.dart';
+import '../online/match_notice.dart';
 import '../online/game_link.dart';
 import '../online/opponent_presence.dart';
 import '../online/online_screens.dart';
@@ -571,21 +572,23 @@ class _PoolScreenState extends ConsumerState<PoolScreen>
             ],
             bet: widget.config.bet,
             reason: ref.read(stringsProvider).formatMatchWinReason(s.winReason),
-            onBack: () => Navigator.of(context).pop(),
+            onBack: () => continueAfterMatchNotice(context, ref, () => Navigator.of(context).pop()),
           )
         else if (over)
           _PoolGameOver(
             controller: c,
             reward: _reward,
             rematchLabel: widget.driver == null ? t.rematch : t.playAgain,
-            onRematch: widget.driver != null
-                ? _playAgain
-                : () {
-                    _resultBooked = false;
-                    _reward = null;
-                    c.rematch();
-                  },
-            onHome: () => Navigator.of(context).pop(),
+            onRematch: () => continueAfterMatchNotice(context, ref, () {
+                if (widget.driver != null) {
+                  _playAgain();
+                  return;
+                }
+                _resultBooked = false;
+                _reward = null;
+                c.rematch();
+              }),
+            onHome: () => continueAfterMatchNotice(context, ref, () => Navigator.of(context).pop()),
           ),
         if (widget.driver != null) ...[
           OpponentDisconnectBanner(

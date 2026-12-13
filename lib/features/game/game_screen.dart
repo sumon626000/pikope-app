@@ -13,6 +13,7 @@ import '../../data/api_client.dart';
 import '../../data/app_game.dart';
 import '../misc/how_to_play_screen.dart';
 import '../duel/match_overlays.dart';
+import '../online/match_notice.dart';
 import '../online/game_link.dart';
 import '../online/opponent_presence.dart';
 import '../online/online_screens.dart';
@@ -284,15 +285,15 @@ class _GameScreenState extends ConsumerState<GameScreen> with SingleTickerProvid
                   ],
                   bet: widget.config.bet,
                   reason: null,
-                  onBack: () => Navigator.of(context).pop(),
+                  onBack: () => continueAfterMatchNotice(context, ref, () => Navigator.of(context).pop()),
                 )
               else if (phase == GamePhase.gameOver)
                 GameOverOverlay(
                   controller: c,
                   reward: _reward,
-                  onRematch: widget.driver == null ? _rematch : _playAgain,
+                  onRematch: () => continueAfterMatchNotice(context, ref, widget.driver == null ? _rematch : _playAgain),
                   rematchLabel: widget.driver == null ? 'REMATCH' : 'PLAY AGAIN',
-                  onHome: () => Navigator.of(context).pop(),
+                  onHome: () => continueAfterMatchNotice(context, ref, () => Navigator.of(context).pop()),
                 ),
               if (widget.driver != null) ...[
                 OpponentDisconnectBanner(
