@@ -370,6 +370,7 @@ final class Economy
     private static function creditsRedeemable(string $reason): bool
     {
         return $reason === 'prize'
+            || str_starts_with($reason, 'admin:redeemable:')
             || $reason === 'referral'
             || str_starts_with($reason, 'redeem_refund:');
     }

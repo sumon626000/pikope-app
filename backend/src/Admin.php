@@ -42,6 +42,8 @@ final class Admin
                     self::saveReferral();
                 case '/admin/adjust':
                     self::adjust();
+                case '/admin/redeemable/add':
+                    self::addRedeemableCoins();
                 case '/admin/player/save':
                     self::savePlayer();
                 case '/admin/player/signout':
@@ -350,6 +352,29 @@ final class Admin
     }
 
     /** Grants, deducts, or sets coins/gems. Every change is a wallet_tx row. */
+    private static function addRedeemableCoins(): never
+    {
+        $id = (int) ($_POST['id'] ?? 0);
+        $raw = trim((string) ($_POST['amount'] ?? ''));
+        $amount = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000000]]);
+        $reason = trim((string) ($_POST['reason'] ?? ''));
+        $back = '/admin/player?id=' . $id;
+        if ($id <= 0 || $amount === false || $reason === '') {
+            self::fail('Enter a player, 1 to 10,000,000 redeemable coins and a reason.', $back);
+        }
+        Economy::ensureRedeemableColumn();
+        try {
+            Db::transaction(static function () use ($id, $amount, $reason): void {
+                $user = Db::one('SELECT id FROM users WHERE id=? AND is_bot=0 FOR UPDATE', [$id]);
+                if ($user === null) throw ApiError::notFound('No such player.');
+                Economy::move($id, $amount, 'admin:redeemable:' . mb_substr($reason, 0, 30));
+            });
+        } catch (ApiError $e) {
+            self::fail($e->getMessage(), $back);
+        }
+        self::back($back, 'Coins added to main balance and available redeem balance. Recorded in wallet history.');
+    }
+
     private static function adjust(): never
     {
         $id = (int) ($_POST['id'] ?? 0);
@@ -1146,6 +1171,7 @@ CSS;
 
     private static function playerPage(string $csrf, int $id): never
     {
+        Economy::ensureRedeemableColumn();
         $u = Db::one('SELECT * FROM users WHERE id = ? AND is_bot = 0', [$id]);
         $base = self::base();
         self::begin($u === null ? 'Player' : (string) $u['display_name'], 'players');
@@ -1159,6 +1185,7 @@ CSS;
         self::backLink('/admin/players', '← All players');
 
         echo '<section class="section"><div class="stats">',
+            '<div class="stat"><b>', self::e($u['redeemable_coins']), '</b><span>Available redeem coins</span></div>',
             '<div class="stat"><b>', self::e($u['coins']), '</b><span>coins</span></div>',
             '<div class="stat"><b>', self::e($u['gems']), '</b><span>gems</span></div>',
             '<div class="stat"><b>', self::e((int) $u['xp']), '</b><span>xp</span></div>',
@@ -1217,6 +1244,14 @@ CSS;
                 '<button>', self::e($label), '</button></form>';
         }
         echo '</div></div></section>';
+
+        echo '<section class="section"><h2>Add available redeem coins</h2><div class="card">',
+            '<p>Adds the same amount to main balance and available redeem balance. 1 Piko Coin = 1 BDT.</p>',
+            '<form method="post" action="', self::e($base), '/admin/redeemable/add">', self::csrfField($csrf),
+            '<input type="hidden" name="id" value="', (int) $id, '">',
+            '<label>Redeemable coins<input type="number" name="amount" min="1" max="10000000" step="1" required></label>',
+            '<label>Reason<input name="reason" maxlength="30" required></label>',
+            '<button>Add redeemable coins</button></form></div></section>';
 
         echo '<section class="section"><div class="row"><form method="post" action="', self::e($base), '/admin/ban">', self::csrfField($csrf),
             '<input type="hidden" name="id" value="', self::e($id), '">',
