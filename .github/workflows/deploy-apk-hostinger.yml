@@ -92,6 +92,14 @@ jobs:
           }
           exit 1
 
+      - name: Verify release APK signature
+        shell: pwsh
+        run: |
+          $signer = Get-ChildItem "$env:ANDROID_HOME/build-tools/*/apksigner.bat" | Sort-Object FullName | Select-Object -Last 1
+          if (-not $signer) { throw 'apksigner not found' }
+          & $signer.FullName verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk
+          if ($LASTEXITCODE -ne 0) { throw 'Release APK signature is invalid' }
+
       - name: Stage pikope-latest.apk
         shell: pwsh
         run: |
@@ -100,6 +108,14 @@ jobs:
           $len = (Get-Item deploy/apk/pikope-latest.apk).Length
           Write-Host "Staged APK bytes=$len"
           Set-Content -Path deploy/apk-size.txt -Value $len -NoNewline
+          (Get-FileHash deploy/apk/pikope-latest.apk -Algorithm SHA256).Hash.ToLowerInvariant() | Set-Content deploy/apk-sha256.txt -NoNewline
+
+      - name: Preserve verified APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-apk
+          path: deploy/apk/pikope-latest.apk
+          retention-days: 7
 
       # 1) Admin landing file (download button via /landing/public).
       - name: Deploy APK to admin uploads/landing (FTP)
