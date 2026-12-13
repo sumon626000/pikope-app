@@ -45,11 +45,22 @@
         .lang-en.show, .lang-bn.show { display: block !important; }
         .lang-en.inline-show, .lang-bn.inline-show { display: inline !important; }
         .hidden { display: none !important; }
-        .game-phone-stage{display:flex;justify-content:center;align-items:center;padding:20px 8px;background:radial-gradient(ellipse at center,#dfdcf4,#f4f5f8 72%)}
-        .s24-frame{position:relative;width:min(132px,100%);aspect-ratio:9/19.5;border:3px solid #555461;border-radius:7px;background:#101221;box-shadow:5px 10px 16px #14122730;padding:21px 5px 13px;display:flex;align-items:center;overflow:hidden}
+        .game-gallery{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 4px 18px;scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent}
+        .game-preview{flex:0 0 42%;min-width:0;scroll-snap-align:start;text-align:center}
+        .game-preview button{display:block;width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+        .s24-frame{position:relative;width:100%;aspect-ratio:9/18.5;border:3px solid #595966;border-radius:8px;background:#172940;box-shadow:0 7px 13px #14122724;padding:19px 4px 12px;display:flex;align-items:center;overflow:hidden}
+        .game-preview:first-child .s24-frame{background:linear-gradient(#252d67,#2d4683)}
+        .game-preview:last-child .s24-frame{background:linear-gradient(#4c2420,#25120e)}
         .s24-frame:before{content:"";position:absolute;top:7px;left:50%;transform:translateX(-50%);height:5px;width:5px;border-radius:50%;background:#03040a;box-shadow:0 0 0 1px #444556}
-        .s24-frame:after{content:"";position:absolute;bottom:5px;left:35%;width:30%;height:2px;background:#c9c9d157;border-radius:3px}
+        .s24-frame:after{content:"";position:absolute;bottom:5px;left:35%;width:30%;height:2px;background:#ffffff70;border-radius:3px}
         .s24-frame img{display:block;width:100%;height:auto;max-height:100%;object-fit:contain;border-radius:3px}
+        .game-preview h3{font-size:14px;font-weight:600;margin:12px 0 0;color:#111827}
+        .game-preview button:focus-visible{outline:3px solid #12915d;outline-offset:4px;border-radius:8px}
+        .screenshot-dialog{width:min(92vw,440px);max-height:92dvh;padding:42px 12px 12px;border:1px solid #ffffff30;border-radius:18px;background:#111827;color:white;overflow:auto}
+        .screenshot-dialog::backdrop{background:#080b18dd}
+        .screenshot-dialog img{display:block;max-width:100%;max-height:76dvh;object-fit:contain;margin:auto}
+        .screenshot-dialog button{position:absolute;right:8px;top:4px;width:36px;height:36px;font-size:27px;line-height:1;border:0;background:transparent;color:white;cursor:pointer;border-radius:50%}
+        .screenshot-dialog button:focus-visible{outline:2px solid white}
     </style>
 </head>
 <body class="text-gray-800 antialiased">
@@ -124,54 +135,24 @@
                 </div>
             </section>
 
-            <!-- Game Categories Grid -->
-            <section class="mt-8">
-                <div class="flex justify-between items-center mb-3">
-                    <h2 class="text-lg font-bold text-gray-900"><span class="lang-bn show">গেমের ব্রিডিট</span><span class="lang-en">Game Categories</span></h2>
-                    <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                </div>
-                
-                <div class="grid grid-cols-2 gap-3">
-                    <!-- Ludo -->
-                    <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                        <div class="game-phone-stage"><div class="s24-frame"><img id="grid-img-0" src="assets/ludo-board.jpg" alt="Ludo" class="w-full h-full object-cover"></div></div>
-                        <div class="p-2.5">
-                            <h3 class="font-bold text-sm text-gray-900"><span class="lang-bn show">লুডু</span><span class="lang-en">Ludo</span></h3>
-                            <p class="text-xs text-gray-500 mt-0.5"><span class="lang-bn show">বন্ধুদের সাথে লুডু</span><span class="lang-en">Ludo with friends</span></p>
-                        </div>
-                    </div>
-                    
-                    <!-- Pool -->
-                    <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                        <div class="game-phone-stage"><div class="s24-frame"><img id="grid-img-1" src="assets/pool-board.jpg" alt="Pool" class="w-full h-full object-cover"></div></div>
-                        <div class="p-2.5">
-                            <h3 class="font-bold text-sm text-gray-900"><span class="lang-bn show">পুল</span><span class="lang-en">Pool</span></h3>
-                            <p class="text-xs text-gray-500 mt-0.5"><span class="lang-bn show">একসাথে পুল খেলুন</span><span class="lang-en">Play pool together</span></p>
-                        </div>
-                    </div>
-
-                    <!-- Carrom -->
-                    <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                        <div class="game-phone-stage"><div class="s24-frame"><img id="grid-img-2" src="assets/carrom-board.jpg" alt="Carrom" class="w-full h-full object-cover"></div></div>
-                        <div class="p-2.5">
-                            <h3 class="font-bold text-sm text-gray-900"><span class="lang-bn show">ক্যারম</span><span class="lang-en">Carrom</span></h3>
-                            <p class="text-xs text-gray-500 mt-0.5"><span class="lang-bn show">নিজের মতো ক্যারম</span><span class="lang-en">Play your style</span></p>
-                        </div>
-                    </div>
-
-                    <!-- Game Lobby -->
-                    <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                        <div class="h-32 bg-gray-100 relative overflow-hidden">
-                            <img id="grid-img-3" src="https://i.ibb.co.com/ZwwYXNG/Screenshot-20261021-040819.jpg" alt="Lobby" class="w-full h-full object-cover">
-                        </div>
-                        <div class="p-2.5">
-                            <h3 class="font-bold text-sm text-gray-900"><span class="lang-bn show">গেম লবি</span><span class="lang-en">Game Lobby</span></h3>
-                            <p class="text-xs text-gray-500 mt-0.5"><span class="lang-bn show">Pikope লবিতে গেম বেছে নিন</span><span class="lang-en">Choose games in Pikope lobby</span></p>
-                        </div>
-                    </div>
+            <!-- Game screenshot gallery -->
+            <section class="mt-8" aria-label="Game screenshots">
+                <h2 class="text-lg font-bold text-gray-900 mb-3"><span class="lang-bn show">গেমের স্ক্রিনশট</span><span class="lang-en">Game screenshots</span></h2>
+                <div class="game-gallery">
+                    <article class="game-preview">
+                        <button type="button" data-screenshot="assets/ludo-board.jpg" aria-label="লুডু স্ক্রিনশট বড় করে দেখুন"><span class="s24-frame"><img id="grid-img-0" src="assets/ludo-board.jpg" alt="PikoPe Ludo board" width="693" height="693"></span></button>
+                        <h3><span class="lang-bn show">লুডু</span><span class="lang-en">Ludo</span></h3>
+                    </article>
+                    <article class="game-preview">
+                        <button type="button" data-screenshot="assets/pool-board.jpg" aria-label="পুল স্ক্রিনশট বড় করে দেখুন"><span class="s24-frame"><img id="grid-img-1" src="assets/pool-board.jpg" alt="PikoPe Pool table" width="585" height="1015"></span></button>
+                        <h3><span class="lang-bn show">পুল</span><span class="lang-en">Pool</span></h3>
+                    </article>
+                    <article class="game-preview">
+                        <button type="button" data-screenshot="assets/carrom-board.jpg" aria-label="ক্যারম স্ক্রিনশট বড় করে দেখুন"><span class="s24-frame"><img id="grid-img-2" src="assets/carrom-board.jpg" alt="PikoPe Carrom board" width="693" height="693"></span></button>
+                        <h3><span class="lang-bn show">ক্যারম</span><span class="lang-en">Carrom</span></h3>
+                    </article>
                 </div>
             </section>
-
             <!-- Features / Pico Coin Section -->
             <section class="mt-8 bg-brand-lightgreen rounded-2xl p-5 border border-[#e5f5eb]">
                 <p class="text-xs font-bold text-brand-green uppercase tracking-wider mb-1">PICO COIN • <span class="lang-bn show">পুনরায়</span><span class="lang-en">REWARDS</span></p>
@@ -526,5 +507,29 @@
         }
         setLanguage('bn');
     </script>
+<dialog class="screenshot-dialog" aria-label="Game screenshot preview">
+    <button type="button" aria-label="Close screenshot">×</button>
+    <img alt="">
+</dialog>
+<script>
+(function () {
+    const dialog = document.querySelector('.screenshot-dialog');
+    const image = dialog.querySelector('img');
+    document.querySelectorAll('[data-screenshot]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            image.src = button.dataset.screenshot;
+            image.alt = button.querySelector('img').alt;
+            dialog.showModal();
+        });
+    });
+    dialog.querySelector('button').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (event) {
+        if (event.target === dialog) {
+            const bounds = dialog.getBoundingClientRect();
+            if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+        }
+    });
+})();
+</script>
 </body>
 </html>
