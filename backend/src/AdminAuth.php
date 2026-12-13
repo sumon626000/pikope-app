@@ -8,6 +8,7 @@ final class AdminAuth
 {
     private const KEY = 'admin_auth';
     private const MIN_PASS = 12;
+    private static ?string $actor = null;
 
     public static function isEnabled(): bool
     {
@@ -28,20 +29,66 @@ final class AdminAuth
         return trim((string) Config::get('ADMIN_USER', ''));
     }
 
+    public static function actor(): string
+    {
+        return self::$actor ?? self::username();
+    }
+
+    public static function isOwner(): bool
+    {
+        return hash_equals(self::username(), self::actor());
+    }
+
+    public static function partners(): array
+    {
+        $row = Db::one("SELECT v FROM settings WHERE k='admin_partners'");
+        return $row === null ? [] : (json_decode($row['v'], true) ?: []);
+    }
+
+    public static function savePartner(string $username, string $password, bool $remove = false): void
+    {
+        if (!self::isOwner()) throw new ApiError(403, 'forbidden', 'Only the owner can manage partner accounts.');
+        if (!preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $username) || $username === self::username()) {
+            throw ApiError::badRequest('Choose a distinct partner username with letters, numbers, dot, dash or underscore.');
+        }
+        if (!$remove && (strlen($password) < 12 || strlen($password) > 128)) {
+            throw ApiError::badRequest('Partner password must be 12 to 128 characters.');
+        }
+        Db::transaction(static function () use ($username, $password, $remove): void {
+            Db::run("INSERT IGNORE INTO settings (k,v) VALUES ('admin_partners','{}')");
+            $row = Db::one("SELECT v FROM settings WHERE k='admin_partners' FOR UPDATE");
+            $partners = json_decode($row['v'], true) ?: [];
+            if ($remove) {
+                unset($partners[$username]);
+            } else {
+                if (!isset($partners[$username]) && count($partners) >= 10) throw ApiError::badRequest('Maximum 10 partner accounts.');
+                $partners[$username] = ['hash'=>password_hash($password,PASSWORD_DEFAULT),'updatedAt'=>gmdate('c')];
+            }
+            Db::run("UPDATE settings SET v=? WHERE k='admin_partners'", [json_encode((object) $partners)]);
+        });
+    }
+
     public static function verify(string $user, string $pass): bool
     {
         $stored = self::stored();
-        if ($stored !== null) {
-            return hash_equals($stored['user'], $user) && password_verify($pass, $stored['passHash']);
+        $primary = $stored !== null
+            ? hash_equals($stored['user'], $user) && password_verify($pass, $stored['passHash'])
+            : self::username() !== '' && hash_equals(self::username(), $user) && hash_equals((string) Config::get('ADMIN_PASS', ''), $pass);
+        if ($primary) {
+            self::$actor = $user;
+            return true;
         }
-        $envUser = trim((string) Config::get('ADMIN_USER', ''));
-        $envPass = (string) Config::get('ADMIN_PASS', '');
-        return $envUser !== '' && hash_equals($envUser, $user) && hash_equals($envPass, $pass);
+        $partner = self::partners()[$user] ?? null;
+        if (is_array($partner) && password_verify($pass, $partner['hash'])) {
+            self::$actor = $user;
+            return true;
+        }
+        return false;
     }
 
     public static function csrfToken(): string
     {
-        $user = self::username();
+        $user = self::actor();
         $secret = self::csrfSecret();
         return hash_hmac('sha256', 'csrf-v2|' . date('Y-m-d') . '|' . $user, $secret);
     }
@@ -90,6 +137,7 @@ final class AdminAuth
             throw ApiError::badRequest('Current password is wrong');
         }
         $newUser = trim($newUser);
+        if (isset(self::partners()[$newUser])) throw ApiError::badRequest('This username belongs to a partner account.');
         if ($newUser === '' || strlen($newUser) > 64 || !preg_match('/^[A-Za-z0-9._-]+$/', $newUser)) {
             throw ApiError::badRequest('Username must be 1–64 letters, numbers, dots, underscores or hyphens');
         }

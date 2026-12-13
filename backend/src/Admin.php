@@ -29,11 +29,21 @@ final class Admin
             http_response_code(401);
             exit('Sign in required');
         }
+        if (!AdminAuth::isOwner() && ($path === '/admin/account' || str_starts_with($path, '/admin/finance/partner'))) {
+            throw new ApiError(403, 'forbidden', 'Only the owner can manage admin credentials.');
+        }
         $csrf = AdminAuth::csrfToken();
 
         if ($method === 'POST') {
             self::requireCsrf($csrf);
+            AdminAudit::start($path);
             switch ($path) {
+                case '/admin/finance/expense':
+                case '/admin/finance/expense/void':
+                case '/admin/finance/partner':
+                case '/admin/finance/partner/remove':
+                case '/admin/redeem/paid':
+                    self::financeAction($path);
                 case '/admin/ban':
                     self::ban();
                 case '/admin/economy':
@@ -141,6 +151,7 @@ final class Admin
         }
         match ($path) {
             '/admin' => self::dashboard(),
+            '/admin/finance' => self::financePage($csrf),
             '/admin/players' => self::playersPage(),
             '/admin/player' => self::playerPage($csrf, (int) ($_GET['id'] ?? 0)),
             '/admin/matches' => self::matchesPage(),
@@ -179,6 +190,7 @@ final class Admin
 
     private static function back(string $to = '/admin', ?string $ok = null, ?string $err = null): never
     {
+        AdminAudit::finish($err === null);
         if ($ok !== null || $err !== null) {
             $sep = str_contains($to, '?') ? '&' : '?';
             if ($err !== null) {
@@ -787,6 +799,7 @@ CSS;
         $groups = [
             'Overview' => [
                 'dashboard' => ['Dashboard', '/admin'],
+                'finance' => ['Finance / partner reports', '/admin/finance'],
                 'players' => ['Players', '/admin/players'],
                 'matches' => ['Matches', '/admin/matches'],
                 'wallet' => ['Wallet', '/admin/wallet'],
@@ -934,6 +947,40 @@ CSS;
         };
     }
 
+    private static function financePage(string $csrf): never
+    {
+        Finance::setup();
+        try {
+            $period = Finance::period($_GET);
+        } catch (ApiError $e) {
+            self::fail($e->getMessage(), '/admin/finance');
+        }
+        $range = Finance::range($period);
+        if (isset($_GET['export'])) Finance::export((string) $_GET['export'], $range);
+        self::begin('Finance dashboard', 'finance');
+        AdminFinance::render($csrf, self::base(), $period, $range);
+        self::end();
+    }
+
+    private static function financeAction(string $path): never
+    {
+        $back = $path === '/admin/redeem/paid' ? '/admin/redeems?status=approved' : '/admin/finance';
+        try {
+            match ($path) {
+                '/admin/finance/expense' => Finance::addExpense(trim((string) ($_POST['amount'] ?? '')),
+                    (string) ($_POST['category'] ?? ''), (string) ($_POST['reference'] ?? ''),
+                    (string) ($_POST['note'] ?? ''), (string) ($_POST['request_key'] ?? '')),
+                '/admin/finance/expense/void' => Finance::voidExpense((int) ($_POST['id'] ?? 0), (string) ($_POST['reason'] ?? '')),
+                '/admin/finance/partner' => AdminAuth::savePartner(trim((string) ($_POST['username'] ?? '')), (string) ($_POST['password'] ?? '')),
+                '/admin/finance/partner/remove' => AdminAuth::savePartner(trim((string) ($_POST['username'] ?? '')), '', true),
+                '/admin/redeem/paid' => Finance::markPaid((int) ($_POST['id'] ?? 0), (string) ($_POST['reference'] ?? ''), (string) ($_POST['note'] ?? '')),
+            };
+        } catch (ApiError $e) {
+            self::fail($e->getMessage(), $back);
+        }
+        self::back($back, 'Financial record saved.');
+    }
+
     private static function dashboard(): never
     {
         $stats = [
@@ -950,7 +997,7 @@ CSS;
                           FROM wallet_tx t JOIN users u ON u.id = t.user_id WHERE t.currency = 'coins' AND u.is_bot = 0");
         $stats['Buy-ins collected'] = (int) $money['bought'];
         $stats['Prizes paid'] = (int) $money['paid'];
-        $stats['House result'] = (int) $money['bought'] - (int) $money['paid'];
+        $stats['Net game coin flow'] = (int) $money['bought'] - (int) $money['paid'];
         $stats['Coins held'] = self::n('SELECT COALESCE(SUM(coins), 0) AS n FROM users WHERE is_bot = 0');
         $byGame = Db::all('SELECT game, COUNT(*) AS n FROM games WHERE created_at >= CURDATE() GROUP BY game');
 
@@ -1836,22 +1883,33 @@ CSS;
     private static function redeemsPage(string $csrf): never
     {
         $base = self::base();
+        Finance::setup();
         $status = (string) ($_GET['status'] ?? 'pending');
-        if (!in_array($status, ['pending', 'approved', 'rejected', 'cancelled', 'all'], true)) {
+        if (!in_array($status, ['pending', 'approved', 'paid', 'rejected', 'cancelled', 'all'], true)) {
             $status = 'pending';
         }
-        $where = $status === 'all' ? '1=1' : 'r.status = ' . Db::pdo()->quote($status);
+        $where = match ($status) {
+            'all' => '1=1',
+            'paid' => 'EXISTS (SELECT 1 FROM finance_payouts p WHERE p.redeem_id=r.id)',
+            'approved' => "r.status='approved' AND NOT EXISTS (SELECT 1 FROM finance_payouts p WHERE p.redeem_id=r.id)",
+            default => 'r.status = ' . Db::pdo()->quote($status),
+        };
         $rows = Db::all(
             "SELECT r.*, u.display_name, u.phone, u.coins AS balance_now
              FROM redeem_requests r JOIN users u ON u.id = r.user_id
              WHERE $where ORDER BY r.id DESC LIMIT 100"
         );
+        foreach ($rows as &$redeemRow) {
+            $redeemRow['payout'] = Db::one('SELECT * FROM finance_payouts WHERE redeem_id=?', [(int) $redeemRow['id']]);
+        }
+        unset($redeemRow);
         $c = Redeem::config();
         self::begin('Redeem requests', 'redeems');
         self::pageLead('Cash out to bKash / Nagad / Rocket. Coins are held on submit; reject refunds the player.');
         echo '<div class="filters">',
             '<a class="', $status === 'pending' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=pending">Pending</a>',
-            '<a class="', $status === 'approved' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=approved">Approved</a>',
+            '<a class="', $status === 'approved' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=approved">Approved / unpaid</a>',
+            '<a class="', $status === 'paid' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=paid">Paid</a>',
             '<a class="', $status === 'rejected' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=rejected">Rejected</a>',
             '<a class="', $status === 'cancelled' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=cancelled">Cancelled</a>',
             '<a class="', $status === 'all' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=all">All</a>',
@@ -1876,7 +1934,7 @@ CSS;
         foreach ($rows as $r) {
             $prov = Redeem::PROVIDERS[(string) $r['wallet_provider']] ?? $r['wallet_provider'];
             $phone = isset($r['phone']) && $r['phone'] !== null && $r['phone'] !== '' ? Phone::display((string) $r['phone']) : '—';
-            $pill = match ($r['status']) {
+            $pill = $r['payout'] !== null ? '<span class="pill good">paid</span>' : match ($r['status']) {
                 'pending' => '<span class="pill">pending</span>',
                 'approved' => '<span class="pill good">approved</span>',
                 'cancelled' => '<span class="pill">cancelled</span>',
@@ -1893,7 +1951,16 @@ CSS;
                 '<td>', self::e($r['balance_now']),
                 $r['admin_note'] !== null && $r['admin_note'] !== '' ? ' · ' . self::e($r['admin_note']) : '',
                 '<td class="actions">';
-            if ($r['status'] === 'pending') {
+            if ($r['payout'] !== null) {
+                echo 'Paid ', self::e($r['payout']['paid_at']), ' by ', self::e($r['payout']['actor']),
+                    '<br>Reference ', self::e($r['payout']['reference']);
+            } elseif ($r['status'] === 'approved') {
+                echo '<form method="post" action="', self::e($base), '/admin/redeem/paid">', self::csrfField($csrf),
+                    '<input type="hidden" name="id" value="', (int) $r['id'], '">',
+                    '<input name="reference" maxlength="120" required placeholder="Payment transaction reference">',
+                    '<input name="note" maxlength="255" placeholder="Payment note">',
+                    '<button>Confirm money sent / mark paid</button></form>';
+            } elseif ($r['status'] === 'pending') {
                 echo '<form class="inline" method="post" action="', self::e($base), '/admin/redeem/approve">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', self::e($r['id']), '">',
                     '<input name="note" placeholder="Note" maxlength="255">',
