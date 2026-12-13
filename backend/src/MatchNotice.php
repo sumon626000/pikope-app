@@ -7,6 +7,8 @@ final class MatchNotice
 {
     private static function setup(): void
     {
+        static $ready = false;
+        if ($ready) return;
         Db::run('CREATE TABLE IF NOT EXISTS match_notice (
             id TINYINT PRIMARY KEY, title VARCHAR(80) NOT NULL,
             body VARCHAR(500) NOT NULL, image MEDIUMBLOB NULL, preview_user_id BIGINT UNSIGNED NULL
@@ -21,6 +23,7 @@ final class MatchNotice
             day DATE NOT NULL, user_id BIGINT UNSIGNED NOT NULL, slot TINYINT NOT NULL,
             PRIMARY KEY (day, user_id, slot)
         ) ENGINE=InnoDB');
+        $ready = true;
     }
 
     public static function current(): ?array
