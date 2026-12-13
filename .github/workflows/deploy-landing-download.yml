@@ -29,6 +29,7 @@ jobs:
           cp landing/assets/ludo-board.jpg deploy/download/assets/
           cp landing/assets/pool-board.jpg deploy/download/assets/
           cp landing/assets/carrom-board.jpg deploy/download/assets/
+          cp landing/assets/*-full.png deploy/download/assets/
           cp landing/assets/config.js deploy/download/assets/
           cp landing/assets/landing.js deploy/download/assets/
           cp landing/assets/app_icon.jpg deploy/download/assets/
