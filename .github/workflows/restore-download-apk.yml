@@ -3,6 +3,15 @@ name: Restore APK to /download
 # Copies the live admin landing APK onto pikope.com/download without a full rebuild.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional verified GitHub release tag (for example v1.0.6)'
+        required: false
+        type: string
+      expected_sha256:
+        description: 'Required SHA-256 when restoring a release'
+        required: false
+        type: string
 
 concurrency:
   group: deploy-apk-hostinger
@@ -13,10 +22,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download current admin APK
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
         run: |
           mkdir -p deploy/apk
-          curl -fsSL "https://adminnew.pikope.com/uploads/landing/pikope-latest.apk?v=${GITHUB_RUN_ID}" \
-            -o deploy/apk/pikope-latest.apk
+          url="https://adminnew.pikope.com/uploads/landing/pikope-latest.apk?v=${GITHUB_RUN_ID}"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            [[ "$EXPECTED_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+            url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${RELEASE_TAG}/pikope-latest.apk"
+          fi
+          curl --retry 3 --max-time 180 -fsSL "$url" -o deploy/apk/pikope-latest.apk
+          if [[ -n "$EXPECTED_SHA256" ]]; then
+            echo "$EXPECTED_SHA256  deploy/apk/pikope-latest.apk" | sha256sum -c -
+          fi
           ls -la deploy/apk/pikope-latest.apk
           test -s deploy/apk/pikope-latest.apk
 
@@ -49,6 +69,8 @@ jobs:
             **/.git*/**
 
       - name: Verify download URL
+        env:
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
         run: |
           set -euo pipefail
           expected="$(wc -c < deploy/apk/pikope-latest.apk | tr -d ' ')"
@@ -57,6 +79,10 @@ jobs:
             got="$(curl -sI "https://pikope.com/download/pikope-latest.apk" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-length"{print $2; exit}')"
             echo "attempt $i live=${got:-none} expected=$expected"
             if [[ -n "${got:-}" && "$got" == "$expected" ]]; then
+              if [[ -n "$EXPECTED_SHA256" ]]; then
+                curl --retry 3 --max-time 180 -fsSL "https://pikope.com/download/pikope-latest.apk?sha=${EXPECTED_SHA256}" -o /tmp/live.apk
+                echo "$EXPECTED_SHA256  /tmp/live.apk" | sha256sum -c -
+              fi
               echo "OK"
               exit 0
             fi
