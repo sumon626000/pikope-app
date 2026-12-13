@@ -136,7 +136,11 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
           .update((s) => s.copyWith(onboarded: true));
       if (kIsWeb) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('To claim a joining bonus, sign in to this account in the Android APK. Claimed coins are available on Web and APK.')),
+          const SnackBar(
+            content: Text(
+              'To claim a joining bonus, sign in to this account in the Android APK. Claimed coins are available on Web and APK.',
+            ),
+          ),
         );
       }
       widget.onAuthenticated();
@@ -316,62 +320,136 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
               ),
             ),
           ],
-          SizedBox(height: compact ? DesignSpacing.x3 : DesignSpacing.x6),
-          if (Env.hasBackend) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ForgotPasswordScreen(
-                            initialPhoneLocal: _phone.text.trim(),
+          if (compact) ...[
+            const SizedBox(height: 7),
+            Container(
+              padding: const EdgeInsets.only(top: 8),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0x4D9C8BEE))),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (Env.hasBackend)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 34),
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: _busy
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => ForgotPasswordScreen(
+                                    initialPhoneLocal: _phone.text.trim(),
+                                  ),
+                                ),
+                              ),
+                        child: Text(
+                          s.forgotPassword,
+                          style: AppText.label(
+                            13,
+                            color: const Color(0xFFD8B5FF),
                           ),
                         ),
                       ),
-                child: Text(
-                  s.forgotPassword,
-                  style: AppText.label(
-                    compact ? 14 : 30,
-                    color: const Color(0xFFD1A1FF),
+                    ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: PcButton(
+                          label: s.logIn,
+                          style: _signupMode
+                              ? PcButtonStyle.gray
+                              : PcButtonStyle.gold,
+                          height: compact ? 44 : btnH + 4,
+                          fontSize: compact ? 15 : btnFont + 3,
+                          onPressed: _busy
+                              ? null
+                              : _signupMode
+                              ? () => _selectMode(false)
+                              : _login,
+                        ),
+                      ),
+                      SizedBox(width: compact ? 10 : DesignSpacing.x3),
+                      Expanded(
+                        child: PcButton(
+                          label: s.signUp,
+                          style: _signupMode
+                              ? PcButtonStyle.blue
+                              : PcButtonStyle.gray,
+                          height: compact ? 44 : btnH + 4,
+                          fontSize: compact ? 15 : btnFont + 3,
+                          onPressed: _busy
+                              ? null
+                              : _signupMode
+                              ? _signUp
+                              : () => _selectMode(true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            SizedBox(height: DesignSpacing.x6),
+            if (Env.hasBackend)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ForgotPasswordScreen(
+                              initialPhoneLocal: _phone.text.trim(),
+                            ),
+                          ),
+                        ),
+                  child: Text(
+                    s.forgotPassword,
+                    style: AppText.label(30, color: const Color(0xFFD1A1FF)),
                   ),
                 ),
               ),
+            Row(
+              children: [
+                Expanded(
+                  child: PcButton(
+                    label: s.logIn,
+                    style: PcButtonStyle.gold,
+                    height: btnH + 4,
+                    fontSize: btnFont + 3,
+                    onPressed: _busy
+                        ? null
+                        : _signupMode
+                        ? () => _selectMode(false)
+                        : _login,
+                  ),
+                ),
+                const SizedBox(width: DesignSpacing.x3),
+                Expanded(
+                  child: PcButton(
+                    label: s.signUp,
+                    style: PcButtonStyle.blue,
+                    height: btnH + 4,
+                    fontSize: btnFont + 3,
+                    onPressed: _busy
+                        ? null
+                        : _signupMode
+                        ? _signUp
+                        : () => _selectMode(true),
+                  ),
+                ),
+              ],
             ),
           ],
-          Row(
-            children: [
-              Expanded(
-                child: PcButton(
-                  label: s.logIn,
-                  style: PcButtonStyle.gold,
-                  height: btnH + 4,
-                  fontSize: btnFont + 3,
-                  onPressed: _busy
-                      ? null
-                      : _signupMode
-                      ? () => _selectMode(false)
-                      : _login,
-                ),
-              ),
-              const SizedBox(width: DesignSpacing.x3),
-              Expanded(
-                child: PcButton(
-                  label: s.signUp,
-                  style: PcButtonStyle.blue,
-                  height: btnH + 4,
-                  fontSize: btnFont + 3,
-                  onPressed: _busy
-                      ? null
-                      : _signupMode
-                      ? _signUp
-                      : () => _selectMode(true),
-                ),
-              ),
-            ],
-          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: DesignSpacing.x2),
@@ -384,7 +462,7 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
                 ),
               ),
             ),
-          SizedBox(height: compact ? DesignSpacing.x2 : DesignSpacing.x4),
+          SizedBox(height: compact ? 10 : DesignSpacing.x4),
           Wrap(
             spacing: 8,
             runSpacing: 4,

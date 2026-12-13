@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,26 +55,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final s = ref.watch(stringsProvider);
     if (widget.popOnSuccess) {
       return Scaffold(
-        backgroundColor: const Color(0xFF16112D),
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           foregroundColor: Colors.white,
+          elevation: 0,
+          scrolledUnderElevation: 0,
         ),
         body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: DesignAuth.loginPopupMaxWidth,
-                ),
-                child: LoginAuthPanel(
-                  compact: true,
-                  startInSignUp: widget.startInSignUp,
-                  onAuthenticated: _onAuthenticated,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2),
+                  child: ColoredBox(color: const Color(0x990B0A18)),
                 ),
               ),
-            ),
+              Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: DesignAuth.loginPopupMaxWidth,
+                    ),
+                    child: LoginAuthPanel(
+                      compact: true,
+                      startInSignUp: widget.startInSignUp,
+                      onAuthenticated: _onAuthenticated,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );

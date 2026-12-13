@@ -44,9 +44,15 @@ Future<bool> _openSignUp(BuildContext context) async {
   _authPageOpen = true;
   try {
     final authenticated = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) =>
+      PageRouteBuilder<bool>(
+        opaque: false,
+        barrierColor: Colors.transparent,
+        pageBuilder: (_, _, _) =>
             const LoginScreen(popOnSuccess: true, startInSignUp: true),
+        transitionsBuilder: (_, animation, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: child,
+        ),
       ),
     );
     return authenticated == true;
