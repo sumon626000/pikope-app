@@ -46,6 +46,13 @@ final class Admin
                     self::savePlayer();
                 case '/admin/player/signout':
                     self::signOut();
+                case '/admin/match-notice/activate':
+                    try { MatchNotice::activate((int) ($_POST['id'] ?? 0)); }
+                    catch (\InvalidArgumentException $e) { self::fail($e->getMessage(), '/admin/notices'); }
+                    self::back('/admin/notices', 'Banner activated.');
+                case '/admin/match-notice/delete':
+                    MatchNotice::delete((int) ($_POST['id'] ?? 0));
+                    self::back('/admin/notices', 'Banner deleted.');
                 case '/admin/match-notice':
                     self::publishMatchNotice();
                 case '/admin/match-notice/off':
@@ -484,7 +491,12 @@ final class Admin
         if ($preview !== '' && (!ctype_digit($preview) || !Db::one('SELECT id FROM users WHERE id = ? AND is_guest = 0', [(int) $preview]))) {
             self::fail('Enter a registered player ID or leave the preview field empty.', '/admin/notices');
         }
-        MatchNotice::publish($title, $body, $image, $preview === '' ? null : (int) $preview);
+        $id = max(0, (int) ($_POST['id'] ?? 0));
+        if ($id > 0 && MatchNotice::entry($id) === null) self::fail('Banner not found.', '/admin/notices');
+        MatchNotice::save($id, $title, $body, $image, $preview === '' ? null : (int) $preview);
+        if (($_POST['save_only'] ?? '') !== '1') {
+            MatchNotice::publish($title, $body, $image, $preview === '' ? null : (int) $preview);
+        }
         self::back('/admin/notices', 'Match popup published.');
     }
 
@@ -2587,6 +2599,7 @@ CSS;
         $notices = Db::all('SELECT id, title, body, kind, active, created_at, expires_at FROM notices ORDER BY id DESC LIMIT 100');
         self::begin('Notices', 'notices');
         self::pageLead('"news" = in-app inbox. "banner" = also on the home screen.');
+        $editing = MatchNotice::entry((int) ($_GET['edit_banner'] ?? 0));
         $matchNotice = MatchNotice::current();
         echo '<section class="section"><h2>After-match popup</h2><div class="card">',
             '<p>One popup per account per Dhaka time slot, five slots per day.</p>';
@@ -2600,11 +2613,24 @@ CSS;
                 '<button class="ghost">Stop popup</button></form>';
         }
         echo '<form method="post" enctype="multipart/form-data" action="', self::e($base), '/admin/match-notice">', self::csrfField($csrf),
-            '<div class="grid"><label class="span2">Title<input name="title" maxlength="80" required></label>',
-            '<label class="span2">Details<textarea name="body" rows="4" maxlength="500"></textarea></label>',
+            '<input type="hidden" name="id" value="', (int) ($editing['id'] ?? 0), '">',
+            '<div class="grid"><label class="span2">Title<input name="title" maxlength="80" required value="', self::e($editing['title'] ?? ''), '"></label>',
+            '<label class="span2">Details<textarea name="body" rows="4" maxlength="500">', self::e($editing['body'] ?? ''), '</textarea></label>',
             '<label class="span2">Banner image (JPG, PNG or WebP)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>',
-            '<label class="span2">Preview player ID (leave empty for all players)<input name="preview_user_id" inputmode="numeric" pattern="[0-9]+"></label>',
-            '</div><p>Images are resized and saved as WebP, up to 400 KB.</p><button>Publish popup</button></form></div></section>';
+            '<label class="span2">Preview player ID (leave empty for all players)<input name="preview_user_id" inputmode="numeric" pattern="[0-9]+" value="', self::e($editing['preview_user_id'] ?? ''), '"></label>',
+            '</div><p>Images are resized and saved as WebP, up to 400 KB. When editing, leave image empty to keep the saved picture.</p><button name="save_only" value="1">Save banner</button></form></div></section>';
+        echo '<section class="section"><h2>Saved banners</h2><div class="grid">';
+        foreach (MatchNotice::entries() as $banner) {
+            echo '<article class="card"><h3>', self::e($banner['title']), empty($banner['active']) ? ' (saved)</h3>' : ' (active)</h3>';
+            if ($banner['image'] !== null) echo '<img alt="Banner preview" style="max-width:220px;width:100%;height:auto" src="data:image/webp;base64,', base64_encode($banner['image']), '">';
+            echo '<p>', self::e($banner['body']), '</p><a href="', self::e($base), '/admin/notices?edit_banner=', (int) $banner['id'], '">Edit</a>';
+            foreach (['activate' => 'Activate', 'delete' => 'Delete'] as $action => $label) {
+                echo '<form method="post" action="', self::e($base), '/admin/match-notice/', $action, '">', self::csrfField($csrf),
+                    '<input type="hidden" name="id" value="', (int) $banner['id'], '"><button>', $label, '</button></form>';
+            }
+            echo '</article>';
+        }
+        echo '</div></section>';
         echo '<section class="section"><div class="card"><form method="post" action="', self::e($base), '/admin/notice">', self::csrfField($csrf),
             '<div class="grid"><label class="span2">Title<input name="title" maxlength="80" required></label>',
             '<label class="span2">Body<textarea name="body" rows="4" maxlength="500" required></textarea></label>',
