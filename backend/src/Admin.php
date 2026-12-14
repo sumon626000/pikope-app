@@ -786,14 +786,26 @@ aside.sidebar{padding:24px 14px}
 .section>h2{color:#475569;font-size:13px;letter-spacing:.03em}
 .quick-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .side-note{background:#f8fafc}
+.drawer-toggle{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.mobile-admin-bar,.drawer-backdrop,.drawer-close{display:none}
 @media(max-width:960px){
- .nav-wrap{height:auto;max-height:none;width:100%;position:relative}
- .nav-wrap>summary{display:block;background:#fff}
- .nav-wrap[open]>aside{max-height:70vh;overflow-y:auto}
+ .mobile-admin-bar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20;height:62px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line)}
+ .mobile-admin-bar strong{font-size:16px;color:#171717}
+ .drawer-button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;cursor:pointer;border:1px solid var(--line);border-radius:10px;background:#f8fafc;color:#334155;font-size:24px}
+ .drawer-toggle:focus-visible~.mobile-admin-bar .drawer-button{outline:3px solid #2563eb;outline-offset:2px}
+ .nav-wrap{position:fixed;top:0;left:0;bottom:0;z-index:50;width:min(300px,86vw);height:100vh;height:100dvh;max-height:none;transform:translateX(-105%);visibility:hidden;transition:transform .2s ease,visibility .2s;background:#fff;overflow-y:auto;box-shadow:8px 0 30px #0002;border-bottom:0}
+ .nav-wrap>summary{display:none}
+ .nav-wrap[open]>aside{max-height:none;overflow:visible;padding-top:64px}
+ .drawer-close{position:absolute;top:12px;right:12px;display:flex;font-size:28px}
+ .drawer-toggle:checked~.nav-wrap{transform:translateX(0);visibility:visible}
+ .drawer-toggle:checked~.drawer-backdrop{display:block;position:fixed;inset:0;z-index:40;background:#0f172a80;cursor:pointer}
+ body:has(.drawer-toggle:checked){overflow:hidden}
+ .drawer-toggle:checked~main{pointer-events:none}
  .menu-section nav{flex-direction:column;flex-wrap:nowrap}
  .menu-section nav a{width:100%;flex:none}
  main{padding:22px 16px 40px}
 }
+@media(prefers-reduced-motion:reduce){.nav-wrap{transition:none}}
 CSS;
     }
 
@@ -867,7 +879,11 @@ CSS;
         foreach ($groups as $name => $links) {
             if (isset($links[$active])) $section = $name;
         }
-        echo '<div class="shell"><details class="nav-wrap" open><summary>Menu — PikoPe Admin</summary>',
+        echo '<div class="shell"><input class="drawer-toggle" type="checkbox" id="admin-menu-toggle" aria-label="Toggle admin navigation" aria-controls="admin-sidebar">',
+            '<div class="mobile-admin-bar"><label class="drawer-button" for="admin-menu-toggle" aria-label="Open menu">&#9776;</label><strong>PikoPe Admin</strong></div>',
+            '<label class="drawer-backdrop" for="admin-menu-toggle" aria-label="Close menu"></label>',
+            '<details class="nav-wrap" id="admin-sidebar" open><summary>Menu — PikoPe Admin</summary>',
+            '<label class="drawer-button drawer-close" for="admin-menu-toggle" aria-label="Close menu">&#215;</label>',
             '<aside class="sidebar"><div class="brand-block"><div class="brand-row">';
         if ($logo !== '') {
             echo '<img class="brand-logo" src="', self::e($logo), '" alt="PikoPe" width="52" height="52">';
