@@ -23,6 +23,8 @@ jobs:
       # If REMOTE_DIR was wrong before, the sync-state file can skip uploads forever.
       # Delete it so this run re-compares and pushes PHP to adminnew.
       - name: Clear FTP sync state
+        timeout-minutes: 2
+        continue-on-error: true
         env:
           FTP_HOST: ${{ secrets.HOSTINGER_API_FTP_HOST }}
           FTP_USER: ${{ secrets.HOSTINGER_API_FTP_USER }}
