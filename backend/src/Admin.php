@@ -767,6 +767,33 @@ table.redeems td.actions{position:sticky;right:0;z-index:2;min-width:250px;max-w
 table.redeems td.actions form.inline{display:flex;flex-direction:column;align-items:stretch;width:100%;gap:6px;margin:0 0 8px}
 table.redeems td.actions form.inline input{width:100%;max-width:none;min-width:0}
 @media(min-width:961px){.nav-wrap[open] summary,.nav-wrap summary{display:none}}
+.shell{background:#f4f6fa}
+main{background:#f4f6fa;padding:32px 36px 48px}
+.nav-wrap{height:100vh;background:#fff;--sidebar-w:284px}
+aside.sidebar{padding:24px 14px}
+.menu-section{margin:8px 0;border:1px solid transparent;border-radius:12px}
+.nav-wrap .menu-section>summary{display:flex;align-items:center;gap:9px;padding:13px 10px;border:0;border-radius:10px;background:transparent;font-size:13px;min-height:48px}
+.menu-section>summary>span:nth-child(2){flex:1}
+.section-number{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:#eef2f7;color:#64748b;font-size:11px;flex:none}
+.menu-section[open]{background:#f8faff;border-color:#e1e9f5}
+.menu-section[open] .section-number{background:#2563eb;color:#fff}
+.menu-chevron{font-size:22px;color:#94a3b8;transition:transform .15s}
+.menu-section[open] .menu-chevron{transform:rotate(90deg)}
+.menu-section nav{padding:0 8px 8px;display:flex;flex-direction:column;gap:3px}
+.menu-section nav a{font-size:13px;padding:10px 12px;min-height:42px}
+.page-section{font-size:12px;font-weight:600;color:#64748b;margin-bottom:7px}
+.page-head{border:0;margin-bottom:24px;padding-bottom:0}
+.section>h2{color:#475569;font-size:13px;letter-spacing:.03em}
+.quick-grid{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.side-note{background:#f8fafc}
+@media(max-width:960px){
+ .nav-wrap{height:auto;max-height:none;width:100%;position:relative}
+ .nav-wrap>summary{display:block;background:#fff}
+ .nav-wrap[open]>aside{max-height:70vh;overflow-y:auto}
+ .menu-section nav{flex-direction:column;flex-wrap:nowrap}
+ .menu-section nav a{width:100%;flex:none}
+ main{padding:22px 16px 40px}
+}
 CSS;
     }
 
@@ -801,39 +828,45 @@ CSS;
         $pending = self::pendingNavCounts();
         $logo = self::brandLogoUrl();
         $groups = [
-            'Overview' => [
+            'Overview & players' => [
                 'dashboard' => ['Dashboard', '/admin'],
-                'finance' => ['Finance / partner reports', '/admin/finance'],
                 'players' => ['Players', '/admin/players'],
-                'matches' => ['Matches', '/admin/matches'],
-                'wallet' => ['Wallet', '/admin/wallet'],
-            ],
-            'Money' => [
-                'deposits' => ['Coin add', '/admin/deposits'],
-                'zinipay' => ['ZiniPay (auto)', '/admin/zinipay'],
-                'nowpayments' => ['NOWPayments (crypto)', '/admin/nowpayments'],
-                'redeems' => ['Redeem', '/admin/redeems'],
-                'transfer' => ['Coin transfer', '/admin/transfer'],
-                'coin-shop' => ['Coin shop', '/admin/coin-shop'],
-                'coin-tutorials' => ['Coin help videos', '/admin/coin-tutorials'],
-                'items' => ['Item prices', '/admin/items'],
                 'referrals' => ['Referrals', '/admin/referrals'],
             ],
-            'Security' => [
-                'alerts' => ['Signals / alerts', '/admin/alerts'],
+            'Payments & reports' => [
+                'finance' => ['Finance / partner reports', '/admin/finance'],
+                'deposits' => ['Deposits / approve', '/admin/deposits'],
+                'redeems' => ['Redeem / approve', '/admin/redeems'],
+                'wallet' => ['Wallet history', '/admin/wallet'],
+                'transfer' => ['Coin transfer', '/admin/transfer'],
+                'zinipay' => ['ZiniPay gateway', '/admin/zinipay'],
+                'nowpayments' => ['Crypto gateway', '/admin/nowpayments'],
             ],
-            'Settings' => [
-                'economy' => ['Economy', '/admin/economy'],
-                'promotions' => ['Promotions', '/admin/promotions'],
-                'push' => ['Push (APK)', '/admin/push'],
-                'otp-sms' => ['SMS OTP', '/admin/otp-sms'],
-                'notices' => ['Notices', '/admin/notices'],
+            'Games & coin shop' => [
+                'matches' => ['Matches', '/admin/matches'],
+                'economy' => ['Game fees & joining bonus', '/admin/economy'],
+                'coin-shop' => ['Coin packs & prices', '/admin/coin-shop'],
+                'items' => ['Game item prices', '/admin/items'],
+            ],
+            'Banners & content' => [
+                'notices' => ['Notice banners', '/admin/notices'],
+                'promotions' => ['Offers & promotions', '/admin/promotions'],
+                'push' => ['Push notifications', '/admin/push'],
+                'coin-tutorials' => ['Help videos', '/admin/coin-tutorials'],
                 'support' => ['Support links', '/admin/support'],
-                'app-update' => ['App update', '/admin/app-update'],
-                'landing' => ['Landing page', '/admin/landing'],
-                'account' => ['Admin password', '/admin/account'],
+                'landing' => ['Download landing page', '/admin/landing'],
+            ],
+            'Security & settings' => [
+                'alerts' => ['Security alerts', '/admin/alerts'],
+                'otp-sms' => ['SMS / OTP', '/admin/otp-sms'],
+                'app-update' => ['APK updates', '/admin/app-update'],
+                'account' => ['Admin account', '/admin/account'],
             ],
         ];
+        $section = 'Overview & players';
+        foreach ($groups as $name => $links) {
+            if (isset($links[$active])) $section = $name;
+        }
         echo '<div class="shell"><details class="nav-wrap" open><summary>Menu — PikoPe Admin</summary>',
             '<aside class="sidebar"><div class="brand-block"><div class="brand-row">';
         if ($logo !== '') {
@@ -841,8 +874,15 @@ CSS;
         }
         echo '<div><div class="brand">Piko<span>Pe</span></div>',
             '<div class="role">Admin panel — easy control</div></div></div></div>';
+        $groupNumber = 0;
         foreach ($groups as $group => $items) {
-            echo '<div class="nav-group">', self::e($group), '</div><nav>';
+            $groupNumber++;
+            $groupPending = 0;
+            foreach ($items as $key => $_) $groupPending += $pending[$key] ?? 0;
+            echo '<details class="menu-section"', isset($items[$active]) ? ' open' : '', '><summary><span class="section-number">', $groupNumber,
+                '</span><span>', self::e($group), '</span>',
+                $groupPending > 0 ? '<span class="nav-badge">' . $groupPending . '</span>' : '',
+                '<span class="menu-chevron" aria-hidden="true">&#8250;</span></summary><nav aria-label="', self::e($group), '">';
             foreach ($items as $key => [$label, $href]) {
                 $badge = '';
                 if ($key === 'deposits' && $pending['deposits'] > 0) {
@@ -855,10 +895,10 @@ CSS;
                 echo '<a class="', $key === $active ? 'on' : '', '" href="', self::e($base . $href), '">',
                     '<span class="nav-dot"></span><span>', self::e($label), '</span>', $badge, '</a>';
             }
-            echo '</nav>';
+            echo '</nav></details>';
         }
-        echo '<p class="side-note"><strong>Security:</strong> HTTPS, strong password (<a href="', self::e($base), '/admin/account">change here</a>), optional ADMIN_IP_ALLOWLIST in .env.</p>',
-            '</aside></details><main><header class="page-head"><h1>', self::e($title), '</h1>';
+        echo '<p class="side-note">Signed in as <strong>', self::e(AdminAuth::actor()), '</strong></p>',
+            '</aside></details><main><header class="page-head"><div class="page-section">', self::e($section), '</div><h1>', self::e($title), '</h1>';
         self::renderFlash();
     }
 
@@ -868,23 +908,11 @@ CSS;
         $base = self::base();
         $pending = self::pendingNavCounts();
         $items = [
-            ['Coin add (review)', '/admin/deposits?status=pending', 'Approve bKash / Nagad', $pending['deposits']],
-            ['Redeem (review)', '/admin/redeems?status=pending', 'Cash out requests', $pending['redeems']],
-            ['Security signals', '/admin/alerts', 'Redeem abuse, hacks, transfers', $pending['alerts']],
-            ['Coin transfer fee', '/admin/transfer', 'Fee % and limits', 0],
-            ['ZiniPay auto add', '/admin/zinipay', 'API key & WebView pay', 0],
-            ['NOWPayments crypto', '/admin/nowpayments', 'API key, IPN & invoice', 0],
-            ['Players', '/admin/players', 'Search and edit accounts', 0],
-            ['Economy', '/admin/economy', 'Stakes, fees, bonus', 0],
-            ['Push message', '/admin/push', 'APK notifications', 0],
-            ['Notices', '/admin/notices', 'In-app news / banner', 0],
-            ['Support links', '/admin/support', 'Facebook and Telegram', 0],
-            ['App update', '/admin/app-update', 'In-app APK update', 0],
-            ['Landing page', '/admin/landing', 'APK + copy for landing/ backup', 0],
-            ['Coin shop', '/admin/coin-shop', 'Packs and discount', 0],
-            ['Coin help videos', '/admin/coin-tutorials', 'YouTube: add, redeem, transfer', 0],
-            ['Item prices', '/admin/items', 'Cues and board prices', 0],
-            ['SMS OTP', '/admin/otp-sms', 'Forgot password SMS', 0],
+            ['Players', '/admin/players', 'Accounts and referral activity', 0],
+            ['Payments & reports', '/admin/finance', 'Deposits, redeem and partner accounts', $pending['deposits'] + $pending['redeems']],
+            ['Games & coin shop', '/admin/economy', 'Game fees, joining bonus and prices', 0],
+            ['Banners & content', '/admin/notices', 'Notices, offers and app content', 0],
+            ['Security & settings', '/admin/alerts', 'Alerts, OTP and app configuration', $pending['alerts']],
         ];
         echo '<section class="section"><h2>Quick actions</h2><div class="quick-grid">';
         foreach ($items as [$title, $href, $sub, $count]) {
