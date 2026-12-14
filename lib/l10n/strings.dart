@@ -485,8 +485,8 @@ class AppStrings {
     'শুধু জয়ের ব্যালেন্স ক্যাশ আউট করা যায়। ডিপোজিট ও বোনাস মেইন ব্যালেন্সে থাকে — খেলার জন্য।',
   );
   String get redeemNotice => _t(
-    'Only game winnings can be cashed out. Deposits and bonuses stay in your main balance for play.\n1 Piko Coin = 1 BDT. Coins are held until admin approves.',
-    'শুধু গেমে জেতা ব্যালেন্স ক্যাশ আউট করা যাবে। ডিপোজিট ও বোনাস খেলার জন্য মেইন ব্যালেন্সে থাকবে।\n১ পিকো কয়েন = ১ টাকা। অ্যাডমিন অনুমোদন না করা পর্যন্ত কয়েন জমা থাকবে।',
+    'Only game winnings can be cashed out. Deposits and bonuses stay in your main balance for play.\n1 Piko Coin = 1 BDT. Coins are held until admin approves.\nNotice: 1 USD = 125 Piko coin (market rate).',
+    'শুধু গেমে জেতা ব্যালেন্স ক্যাশ আউট করা যাবে। ডিপোজিট ও বোনাস খেলার জন্য মেইন ব্যালেন্সে থাকবে।\n১ পিকো কয়েন = ১ টাকা। অ্যাডমিন অনুমোদন না করা পর্যন্ত কয়েন জমা থাকবে।\nনোটিশ: ১ USD = ১২৫ পিকো কয়েন (মার্কেট রেট)।',
   );
   String get notEnoughRedeemable => _t(
     'Not enough redeemable balance. Win matches to increase it.',

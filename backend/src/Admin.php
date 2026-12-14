@@ -1974,7 +1974,7 @@ CSS;
             '<label>Max Pico coin<input type="number" name="maxCoins" value="', self::e($c['maxCoins']), '"></label>',
             '<label>Max pending / player<input type="number" name="maxPendingPerUser" value="', self::e($c['maxPendingPerUser']), '"></label>',
             '<p>1 Piko Coin = 1 BDT (fixed).</p>',
-            '</div><h3>Redeem notice</h3><p>Only this explanatory text below the balances is customizable. Leave a language empty to use its default. The rate stays fixed at 1 Piko Coin = 1 BDT.</p>';
+            '</div><h3>Redeem notice</h3><p>Only this explanatory text below the balances is customizable. Leave a language empty to use its default. The redeem conversion stays fixed at 1 Piko Coin = 1 BDT; any USD market-rate note is informational.</p>';
         foreach (Redeem::TEXT_FIELDS as $key => $label) {
             foreach (['en' => 'English', 'bn' => 'Bangla'] as $lang => $language) {
                 echo '<label>', self::e($label . ' ? ' . $language), '<textarea rows="4" maxlength="1000" name="pageText[', self::e($key), '][', $lang, ']">',
