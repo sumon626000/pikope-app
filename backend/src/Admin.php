@@ -802,6 +802,27 @@ aside.sidebar{padding:24px 14px}
 @media(max-width:1100px){.redeem-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.redeem-card{padding:16px}.redeem-amount{font-size:19px}.redeem-card-head{gap:10px}.redeem-actions{gap:14px}.redeem-action-form{max-width:none;flex-basis:100%}}
 .drawer-toggle{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.redeem-list{gap:8px}
+.redeem-card{padding:12px 16px;border-radius:12px}
+.redeem-card-head{padding-bottom:8px;gap:10px}
+.redeem-card-head .muted{font-size:11px}
+.redeem-card-head h3{font-size:14px;margin:0}
+.redeem-card-head .pill{font-size:10px;padding:3px 8px}
+.redeem-amount{font-size:17px}.redeem-amount small{font-size:10px}
+.redeem-facts{gap:6px 14px;margin:8px 0}
+.redeem-facts dt{font-size:10px;margin-bottom:1px}.redeem-facts dd{font-size:12px}
+.redeem-facts code{padding:2px 5px;font-size:11px}
+.redeem-actions{padding-top:8px;gap:8px;align-items:flex-start}
+.redeem-review{flex:1 1 180px;min-width:0;max-width:420px}
+.redeem-review summary{list-style:none;cursor:pointer;text-align:center;padding:7px 12px;min-height:34px;border-radius:7px;background:#eff6ff;color:#2563eb;font-size:12px;font-weight:700}
+.redeem-review summary::-webkit-details-marker{display:none}
+.redeem-review.approve summary{background:#edf9f0;color:#16743a}
+.redeem-review.reject summary{background:#fff1f2;color:#b42332}
+.redeem-review[open] summary{margin-bottom:8px}
+.redeem-review form{max-width:none;width:100%;gap:6px}
+.redeem-review label{font-size:11px;gap:4px}.redeem-review input{padding:8px 10px;font-size:12px}
+.redeem-review button{font-size:12px;padding:8px 10px;min-height:36px}
+@media(max-width:600px){.redeem-card{padding:10px 12px}.redeem-card-head{gap:8px}.redeem-amount{font-size:16px}.redeem-review{flex:1 1 120px}.redeem-actions{gap:8px}.redeem-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mobile-admin-bar,.drawer-backdrop,.drawer-close{display:none}
 @media(max-width:960px){
  .mobile-admin-bar{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20;height:62px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line)}
@@ -1957,10 +1978,13 @@ CSS;
             'approved' => "r.status='approved' AND NOT EXISTS (SELECT 1 FROM finance_payouts p WHERE p.redeem_id=r.id)",
             default => 'r.status = ' . Db::pdo()->quote($status),
         };
+        $total = self::n("SELECT COUNT(*) AS n FROM redeem_requests r JOIN users u ON u.id=r.user_id WHERE $where");
+        $page = min(self::pageOf('page'), max(1, (int) ceil($total / self::PER)));
+        $offset = ($page - 1) * self::PER;
         $rows = Db::all(
             "SELECT r.*, u.display_name, u.phone, u.coins AS balance_now
              FROM redeem_requests r JOIN users u ON u.id = r.user_id
-             WHERE $where ORDER BY r.id DESC LIMIT 100"
+             WHERE $where ORDER BY r.id DESC LIMIT " . self::PER . " OFFSET " . $offset
         );
         foreach ($rows as &$redeemRow) {
             $redeemRow['payout'] = Db::one('SELECT * FROM finance_payouts WHERE redeem_id=?', [(int) $redeemRow['id']]);
@@ -1977,7 +2001,7 @@ CSS;
             '<a class="', $status === 'cancelled' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=cancelled">Cancelled</a>',
             '<a class="', $status === 'all' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=all">All</a>',
             '</div>',
-            '<section class="section"><h2>Requests</h2><div class="redeem-list">';
+            '<section class="section"><h2>Requests (', self::e($total), ')</h2><div class="redeem-list">';
         foreach ($rows as $r) {
             $prov = Redeem::PROVIDERS[(string) $r['wallet_provider']] ?? $r['wallet_provider'];
             $phone = isset($r['phone']) && $r['phone'] !== null && $r['phone'] !== '' ? Phone::display((string) $r['phone']) : '—';
@@ -1999,20 +2023,20 @@ CSS;
                 echo 'Paid ', self::e($r['payout']['paid_at']), ' by ', self::e($r['payout']['actor']),
                     '<br>Reference ', self::e($r['payout']['reference']);
             } elseif ($r['status'] === 'approved') {
-                echo '<form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/paid">', self::csrfField($csrf),
+                echo '<details class="redeem-review"><summary>Mark paid</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/paid">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', (int) $r['id'], '">',
                     '<input name="reference" maxlength="120" required placeholder="Payment transaction reference">',
                     '<input name="note" maxlength="255" placeholder="Payment note">',
-                    '<button>Confirm money sent / mark paid</button></form>';
+                    '<button>Confirm money sent / mark paid</button></form></details>';
             } elseif ($r['status'] === 'pending') {
-                echo '<form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/approve">', self::csrfField($csrf),
+                echo '<details class="redeem-review approve"><summary>Approve</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/approve">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', self::e($r['id']), '">',
                     '<label>Approval note (optional)<input name="note" placeholder="Add a note" maxlength="255"></label>',
-                    '<button class="ok">Approve</button></form>',
-                    '<form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/reject">', self::csrfField($csrf),
+                    '<button class="ok">Confirm approve</button></form></details>',
+                    '<details class="redeem-review reject"><summary>Reject</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/reject">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', self::e($r['id']), '">',
                     '<label>Rejection reason<input name="note" placeholder="Reason shown to player" maxlength="255" required></label>',
-                    '<button class="danger">Reject</button></form>';
+                    '<button class="danger">Confirm reject</button></form></details>';
             } else {
                 echo '—';
             }
@@ -2021,7 +2045,7 @@ CSS;
         if ($rows === []) {
             echo '<div class="card muted">No requests in this list.</div>';
         }
-        echo '</div></section>',
+        echo '</div>', self::pager('page', $page, $total, ['status' => $status]), '</section>',
             '<section class="section"><h2>Redeem settings</h2><div class="card"><form method="post" action="', self::e($base), '/admin/redeem/save">', self::csrfField($csrf),
             '<label class="check"><input type="checkbox" name="enabled" value="1"', $c['enabled'] ? ' checked' : '', '> Allow redeem in the app</label>',
             '<div class="grid">',
