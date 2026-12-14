@@ -382,16 +382,7 @@ final class Redeem
 
     /** @param array<string,mixed> $raw */
     public const TEXT_FIELDS = [
-        'cashOutTitle' => 'Page title',
-        'redeemWinOnlyHint' => 'Instructions',
-        'coinAmountLabel' => 'Coin amount label',
-        'walletType' => 'Wallet type label',
-        'walletNumber' => 'Wallet number label',
-        'submitRedeem' => 'Submit button',
-        'redeemPendingTitle' => 'Pending requests heading',
-        'redeemTurnedOff' => 'Disabled message',
-        'mainBalanceTitle' => 'Main balance label',
-        'redeemAvailableTitle' => 'Redeemable balance label',
+        'redeemNotice' => 'Redeem notice shown below the balances',
     ];
 
     private static function normalizeText(mixed $text): array

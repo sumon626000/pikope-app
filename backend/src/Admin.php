@@ -762,6 +762,10 @@ code{font-family:ui-monospace,monospace;font-size:12px;background:#f5f5f5;paddin
   td.actions form.inline input{width:140px;max-width:160px}
   .stats,.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+table.redeems th:last-child{position:sticky;right:0;z-index:3;background:#fafafa}
+table.redeems td.actions{position:sticky;right:0;z-index:2;min-width:250px;max-width:250px;white-space:normal;background:#fff}
+table.redeems td.actions form.inline{display:flex;flex-direction:column;align-items:stretch;width:100%;gap:6px;margin:0 0 8px}
+table.redeems td.actions form.inline input{width:100%;max-width:none;min-width:0}
 @media(min-width:961px){.nav-wrap[open] summary,.nav-wrap summary{display:none}}
 CSS;
     }
@@ -1914,23 +1918,8 @@ CSS;
             '<a class="', $status === 'cancelled' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=cancelled">Cancelled</a>',
             '<a class="', $status === 'all' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=all">All</a>',
             '</div>',
-            '<section class="section"><h2>Settings</h2><div class="card"><form method="post" action="', self::e($base), '/admin/redeem/save">', self::csrfField($csrf),
-            '<label class="check"><input type="checkbox" name="enabled" value="1"', $c['enabled'] ? ' checked' : '', '> Allow redeem in the app</label>',
-            '<div class="grid">',
-            '<label>Min Pico coin<input type="number" name="minCoins" value="', self::e($c['minCoins']), '"></label>',
-            '<label>Max Pico coin<input type="number" name="maxCoins" value="', self::e($c['maxCoins']), '"></label>',
-            '<label>Max pending / player<input type="number" name="maxPendingPerUser" value="', self::e($c['maxPendingPerUser']), '"></label>',
-            '<p>1 Piko Coin = 1 BDT (fixed).</p>',
-            '</div><h3>Redeem page text</h3><p>Leave empty to use the default translated text.</p>';
-        foreach (Redeem::TEXT_FIELDS as $key => $label) {
-            foreach (['en' => 'English', 'bn' => 'Bangla'] as $lang => $language) {
-                echo '<label>', self::e($label . ' ? ' . $language), '<textarea maxlength="500" name="pageText[', self::e($key), '][', $lang, ']">',
-                    self::e($c['pageText'][$key][$lang] ?? ''), '</textarea></label>';
-            }
-        }
-        echo '<button>Save redeem settings</button></form></div></section>',
             '<section class="section"><h2>Requests</h2>', self::tableScrollOpen(),
-            '<table class="one"><tr><th>ID<th>Player<th>Phone<th>Pico coin<th>BDT<th>Wallet<th>Number<th>Status<th>Time<th>Balance<th>Action</tr>';
+            '<table class="one redeems"><tr><th>ID<th>Player<th>Phone<th>Pico coin<th>BDT<th>Wallet<th>Number<th>Status<th>Time<th>Balance<th>Action</tr>';
         foreach ($rows as $r) {
             $prov = Redeem::PROVIDERS[(string) $r['wallet_provider']] ?? $r['wallet_provider'];
             $phone = isset($r['phone']) && $r['phone'] !== null && $r['phone'] !== '' ? Phone::display((string) $r['phone']) : '—';
@@ -1977,7 +1966,22 @@ CSS;
         if ($rows === []) {
             echo '<tr><td colspan="11" class="muted">No requests in this list.</td></tr>';
         }
-        echo '</table>', self::tableScrollClose(), '</section>';
+        echo '</table>', self::tableScrollClose(), '</section>',
+            '<section class="section"><h2>Redeem settings</h2><div class="card"><form method="post" action="', self::e($base), '/admin/redeem/save">', self::csrfField($csrf),
+            '<label class="check"><input type="checkbox" name="enabled" value="1"', $c['enabled'] ? ' checked' : '', '> Allow redeem in the app</label>',
+            '<div class="grid">',
+            '<label>Min Pico coin<input type="number" name="minCoins" value="', self::e($c['minCoins']), '"></label>',
+            '<label>Max Pico coin<input type="number" name="maxCoins" value="', self::e($c['maxCoins']), '"></label>',
+            '<label>Max pending / player<input type="number" name="maxPendingPerUser" value="', self::e($c['maxPendingPerUser']), '"></label>',
+            '<p>1 Piko Coin = 1 BDT (fixed).</p>',
+            '</div><h3>Redeem notice</h3><p>Only this explanatory text below the balances is customizable. Leave a language empty to use its default. The rate stays fixed at 1 Piko Coin = 1 BDT.</p>';
+        foreach (Redeem::TEXT_FIELDS as $key => $label) {
+            foreach (['en' => 'English', 'bn' => 'Bangla'] as $lang => $language) {
+                echo '<label>', self::e($label . ' ? ' . $language), '<textarea rows="4" maxlength="1000" name="pageText[', self::e($key), '][', $lang, ']">',
+                    self::e($c['pageText'][$key][$lang] ?? ''), '</textarea></label>';
+            }
+        }
+        echo '<button>Save redeem settings</button></form></div></section>';
         self::end();
     }
 

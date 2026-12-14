@@ -1383,15 +1383,9 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
         ],
         SizedBox(height: phone ? 4 : 14),
         Text(
-          _pageText(t, 'redeemWinOnlyHint', t.redeemWinOnlyHint),
+          _pageText(t, 'redeemNotice', t.redeemNotice),
+          softWrap: true,
           style: AppText.label(phone ? 10 : 18, color: DuelColors.dim),
-        ),
-        SizedBox(height: phone ? 4 : 10),
-        Text(
-          t.redeemRateHint(1),
-          maxLines: phone ? 2 : null,
-          overflow: phone ? TextOverflow.ellipsis : null,
-          style: AppText.label(phone ? 9 : 18, color: DuelColors.dim),
         ),
 
         SizedBox(height: phone ? 6 : 22),
