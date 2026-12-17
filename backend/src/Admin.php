@@ -38,6 +38,23 @@ final class Admin
             self::requireCsrf($csrf);
             AdminAudit::start($path);
             switch ($path) {
+                case '/admin/payme/save':
+                    $c=Payme::config();
+                    foreach(['merchantCode','secretKey','bkashType','nagadType','cashierHosts'] as $key) {
+                        if(trim((string)($_POST[$key]??''))!=='')$c[$key]=trim((string)$_POST[$key]);
+                    }
+                    $gateway=(string)($_POST['gateway']??'none');
+                    if(!in_array($gateway,['none','chaopaopay','payme'],true))self::fail('Invalid gateway.','/admin/payme');
+                    $c['active']=$gateway==='payme';
+                    try {
+                        $chao=ChaoPaoPay::config();$chao['enabled']=$gateway==='chaopaopay';
+                        Db::transaction(static function()use($c,$chao):void{Payme::save($c);ChaoPaoPay::save($chao);});
+                    }catch(ApiError $e){self::fail($e->getMessage(),'/admin/payme');}
+                    self::back('/admin/payme','Gateway settings saved. New deposits use the selected gateway.');
+                case '/admin/payme/check':
+                    try {$message=Payme::checkConnection();}
+                    catch(ApiError $e){self::fail($e->getMessage(),'/admin/payme');}
+                    self::back('/admin/payme',$message);
                 case '/admin/redeem/payout-check':
                     try { ChaoPaoPayout::reconcile((int)($_POST['id']??0)); }
                     catch (ApiError $e) { self::fail($e->getMessage(),'/admin/redeems?status=approved'); }
@@ -192,6 +209,7 @@ final class Admin
             '/admin/transfer' => self::transferPage($csrf),
             '/admin/zinipay' => self::ziniPayPage($csrf),
             '/admin/chaopaopay' => self::chaoPaoPage($csrf),
+            '/admin/payme' => self::paymePage($csrf),
             '/admin/nowpayments' => self::nowPaymentsPage($csrf),
             '/admin/landing' => self::landingPage($csrf),
             default => throw ApiError::notFound('No such endpoint'),
@@ -907,6 +925,7 @@ CSS;
                 'transfer' => ['Coin transfer', '/admin/transfer'],
                 'zinipay' => ['ZiniPay gateway', '/admin/zinipay'],
                 'chaopaopay' => ['ChaoPaoPay gateway', '/admin/chaopaopay'],
+                'payme' => ['Deposit gateway / Payme', '/admin/payme'],
                 'nowpayments' => ['Crypto gateway', '/admin/nowpayments'],
             ],
             'Games & coin shop' => [
@@ -2186,7 +2205,12 @@ CSS;
             if ($value!=='') $c[$key]=$value;
         }
         $c['enabled']=isset($_POST['enabled']);
-        try { ChaoPaoPay::save($c); }
+        try {
+            Db::transaction(static function()use($c):void {
+                ChaoPaoPay::save($c);
+                if($c['enabled']){$p=Payme::config();$p['active']=false;Payme::save($p);}
+            });
+        }
         catch (ApiError $e) { self::fail($e->getMessage(),'/admin/chaopaopay'); }
         self::back('/admin/chaopaopay','ChaoPaoPay settings saved.');
     }
@@ -2198,6 +2222,7 @@ CSS;
         ChaoPaoPay::ensureTable();
         self::begin('ChaoPaoPay','chaopaopay');
         self::pageLead('Automatic bKash / Nagad / Rocket deposits. API credentials stay on the server.');
+        echo '<p><a href="',self::e($base),'/admin/payme">Select active deposit gateway / configure Payme</a></p>';
         echo '<style>.credential-label{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}',
             '.credential-title{grid-column:1;grid-row:1}.credential-label input{grid-column:1/-1;grid-row:2}',
             '.credential-label small{grid-column:1/-1;grid-row:3}',
@@ -2234,6 +2259,32 @@ CSS;
         }
         echo '</table>',self::tableScrollClose(),'</section>';
         self::end();
+    }
+
+    private static function paymePage(string $csrf): never
+    {
+        $c=Payme::config();$base=self::base();$active=$c['active']?'payme':(ChaoPaoPay::enabled()?'chaopaopay':'none');
+        self::begin('Deposit gateway / Payme','payme');
+        self::pageLead('Choose the gateway for new BDT deposits. Existing orders keep their original gateway.');
+        echo '<section class="section"><div class="card"><form method="post" action="',self::e($base),'/admin/payme/save">',self::csrfField($csrf),
+            '<label>Active deposit gateway<select name="gateway">';
+        foreach(['none'=>'Disabled','chaopaopay'=>'ChaoPaoPay — bKash / Nagad / Rocket','payme'=>'Payme — bKash / Nagad'] as $k=>$label)echo '<option value="',$k,'"',$active===$k?' selected':'','>',self::e($label),'</option>';
+        echo '</select></label><div class="grid"><label>Payme merchant number<input name="merchantCode" maxlength="100" value="',self::e($c['merchantCode']),'"></label>',
+            '<label>Payme secret <span class="pill ', $c['secretKey']!==''?'good':'bad','">',$c['secretKey']!==''?'Saved':'Not configured','</span><input type="password" name="secretKey" autocomplete="new-password" maxlength="200" placeholder="Leave blank to keep saved secret"></label>';
+        foreach(['bkashType'=>'bKash channel','nagadType'=>'Nagad channel'] as $key=>$label){
+            echo '<label>',self::e($label),'<select name="',$key,'">';
+            foreach(Payme::TYPES as $type){if(!str_starts_with($type,$key==='bkashType'?'bkash':'nagad'))continue;echo '<option value="',self::e($type),'"',$c[$key]===$type?' selected':'','>',self::e($type),'</option>';}
+            echo '</select></label>';
+        }
+        echo '<label>Approved cashier hostnames<input name="cashierHosts" value="',self::e($c['cashierHosts']),'" maxlength="500"><small>Exact hosts, separated by commas. Add a host only after verifying it with Payme support.</small></label></div>',
+            '<p>BDT payments include the selected coin pack bonus. Fees are recorded separately in Finance. Redeem payouts retain their existing ChaoPaoPay settings.</p><button>Save gateway</button></form></div>',
+            '<div class="card"><h2>Payme connection</h2><p>Webhook: <code>',self::e(rtrim(Config::get('APP_URL',''),'/').'/webhooks/payme'),'</code></p>',
+            '<p>Payme callback IPs: 16.163.88.85, 54.46.98.55. Callbacks require a valid signature and independent payment verification.</p>',
+            '<form method="post" action="',self::e($base),'/admin/payme/check">',self::csrfField($csrf),'<button>Check connection from this server</button></form></div>',
+            '<h2>Payme deposits</h2>',self::tableScrollOpen(),'<table><tr><th>Order<th>Player<th>BDT<th>Coins<th>Status<th>Credited</tr>';
+        ChaoPaoPay::ensureTable();
+        foreach(Db::all("SELECT * FROM chaopaopay_deposits WHERE order_id LIKE 'PM-%' ORDER BY id DESC LIMIT 100") as $r)echo '<tr><td>',self::e($r['order_id']),'<td>#',(int)$r['user_id'],'<td>',(int)$r['bdt_amount'],'<td>',(int)$r['coins'],'<td>',self::e($r['status']),'<td>',(int)$r['credited']?'Yes':'No','</tr>';
+        echo '</table>',self::tableScrollClose(),'</section>';self::end();
     }
 
     private static function saveZiniPayConfig(): never

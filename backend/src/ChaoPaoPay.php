@@ -106,6 +106,7 @@ final class ChaoPaoPay
 
     public static function start(int $userId, int $bdt, int $method, ?string $packId, int $qty): array
     {
+        if (Payme::active()) return Payme::start($userId,$bdt,$method,$packId,$qty);
         if (!self::enabled()) throw ApiError::badRequest('Online payment is not available.', 'chaopao_disabled');
         if (!isset(self::CHANNELS[$method])) throw ApiError::badRequest('Choose bKash, Nagad or Rocket.');
         $dep = CoinDeposit::config();
@@ -196,7 +197,7 @@ final class ChaoPaoPay
 
     public static function validateCompleted(array $data, array $row): void
     {
-        if (($data['type'] ?? '')!=='payin' || ($data['currency'] ?? '')!=='BDT' || ($data['status'] ?? '')!=='completed'
+        if (str_starts_with($row['order_id'],'PM-') || ($data['type'] ?? '')!=='payin' || ($data['currency'] ?? '')!=='BDT' || ($data['status'] ?? '')!=='completed'
             || ($data['trx_id'] ?? '')!==$row['order_id'] || empty($data['transaction_id'])
             || (!empty($row['transaction_id']) && $data['transaction_id']!==$row['transaction_id'])
             || self::money($data['amount'] ?? null)!==(int)$row['bdt_amount']*100
@@ -235,6 +236,7 @@ final class ChaoPaoPay
         self::ensureTable();
         $row = Db::one('SELECT * FROM chaopaopay_deposits WHERE id=? AND user_id=?',[$id,$userId]);
         if (!$row) throw ApiError::notFound('Payment session not found.');
+        if (str_starts_with($row['order_id'],'PM-')) return Payme::finish($userId,$id);
         if ((int)$row['credited']) return ['deposit'=>['id'=>$id,'status'=>'completed'],'user'=>Auth::publicUser(Db::one('SELECT * FROM users WHERE id=?',[$userId]))];
         $verified = self::request('/transaction/status.php',['trx_id'=>$row['order_id']]);
         if (($verified['status'] ?? '')!=='completed') {

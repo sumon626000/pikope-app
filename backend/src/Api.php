@@ -13,6 +13,17 @@ final class Api
 
     public static function handle(): never
     {
+        if (Http::method()==='POST' && Http::path()==='/webhooks/payme') {
+            try {
+                $raw=file_get_contents('php://input') ?: '';
+                if(strlen($raw)>65536)throw ApiError::badRequest('Callback too large.');
+                $body=json_decode($raw,true);
+                if(!is_array($body))throw ApiError::badRequest('Invalid callback.');
+                Payme::webhook($body);
+                header('Content-Type: text/plain; charset=utf-8');exit('success');
+            }catch(ApiError $e){Http::json(['error'=>$e->errorCode],$e->status);}
+            catch(\Throwable){Http::json(['error'=>'verification_unavailable'],503);}
+        }
         if (Http::method() === 'GET' && Http::path() === '/deposit/chaopaopay/return') ChaoPaoPay::returnHtml();
         if (Http::method() === 'POST' && in_array(Http::path(),['/webhooks/chaopaopay','/webhooks/chaopaopay/payout'],true)) {
             try {

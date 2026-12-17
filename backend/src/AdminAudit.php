@@ -23,7 +23,7 @@ final class AdminAudit
     {
         self::setup();
         $details = [];
-        foreach (['id', 'amount', 'currency', 'mode', 'reason', 'note', 'reference', 'category', 'username','autoPayoutEnabled','autoPayoutLimit'] as $key) {
+        foreach (['id', 'amount', 'currency', 'mode', 'reason', 'note', 'reference', 'category', 'username','autoPayoutEnabled','autoPayoutLimit','gateway'] as $key) {
             $value = $_POST[$key] ?? null;
             if (is_string($value)) $details[$key] = mb_substr($value, 0, 255);
         }

@@ -84,7 +84,7 @@ Future<void> openZiniPayDeposit(
                 (101, 'bKash', Icons.account_balance_wallet_rounded),
                 (102, 'Nagad', Icons.payments_rounded),
                 (103, 'Rocket', Icons.rocket_launch_rounded),
-              ]) ...[
+              ].where((option) => config.localPaymentMethods.contains(option.$1))) ...[
                 PcButton(
                   label: option.$2,
                   style: option.$1 == 101

@@ -146,6 +146,7 @@ class CoinDepositConfig {
     required this.manualEnabled,
     required this.autoEnabled,
     this.chaoPaoEnabled = false,
+    this.localPaymentMethods = const [101,102,103],
     this.cryptoEnabled = false,
     required this.minBdt,
     required this.maxBdt,
@@ -162,6 +163,7 @@ class CoinDepositConfig {
   final bool manualEnabled;
   final bool autoEnabled;
   final bool chaoPaoEnabled;
+  final List<int> localPaymentMethods;
   final bool cryptoEnabled;
   final int minBdt;
   final int maxBdt;
@@ -185,6 +187,7 @@ class CoinDepositConfig {
           j['manualEnabled'] as bool? ?? j['enabled'] as bool? ?? false,
       autoEnabled: j['autoEnabled'] as bool? ?? false,
       chaoPaoEnabled: j['chaoPaoEnabled'] as bool? ?? false,
+      localPaymentMethods: (j['localPaymentMethods'] as List? ?? const [101,102,103]).whereType<int>().toList(),
       cryptoEnabled: j['cryptoEnabled'] as bool? ?? false,
       minBdt: j['minBdt'] as int? ?? 100,
       maxBdt: j['maxBdt'] as int? ?? 50000,

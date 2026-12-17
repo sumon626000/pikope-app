@@ -106,7 +106,7 @@ final class Finance
                 WHERE d.credited=1 AND EXISTS
                     (SELECT 1 FROM wallet_tx t WHERE t.user_id=d.user_id AND t.currency='coins' AND t.amount>0 AND t.reason=CONCAT('zinipay:',d.id))
                 UNION ALL
-                SELECT 'chaopaopay',d.id,d.user_id,'ChaoPaoPay',COALESCE(d.payment_reference,d.transaction_id,d.order_id),
+                SELECT IF(d.order_id LIKE 'PM-%','payme','chaopaopay'),d.id,d.user_id,IF(d.order_id LIKE 'PM-%','Payme','ChaoPaoPay'),COALESCE(d.payment_reference,d.transaction_id,d.order_id),
                     d.bdt_amount,d.coins,d.bonus_coins,'BDT',d.completed_at
                 FROM chaopaopay_deposits d JOIN users u ON u.id=d.user_id AND u.is_bot=0
                 WHERE d.credited=1 AND EXISTS
