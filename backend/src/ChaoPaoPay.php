@@ -150,7 +150,7 @@ final class ChaoPaoPay
         // The provider currently uses either its documented gateway host or the
         // merchant-authenticated cashier host. Keep these exact external hosts
         // allowlisted; never accept an arbitrary URL returned by the gateway.
-        $trusted = in_array($host, ['gateway.chaopaopay.dev','pay.fstqbs4qvv.com'], true);
+        $trusted = in_array($host, ['gateway.chaopaopay.dev','pay.fstqbs4qvv.com','payment.googlolonline.com'], true);
         foreach (['chaopaopay.com','chaopaopay.dev','chaopaopay.site'] as $domain) {
             if ($host===$domain || str_ends_with($host,'.'.$domain)) $trusted=true;
         }
