@@ -57,7 +57,7 @@ final class Payme
         $r=is_string($raw)?json_decode($raw,true):null;
         if($http!==200 || !is_array($r) || (string)($r['code']??'')!=='0' || ($r['status']??false)!==true) {
             $whitelist=is_array($r) && str_contains(strtolower((string)($r['message']??'')),'not in whitelist');
-            if($diagnostic && $whitelist && preg_match('/\bip:([0-9.]+)\s+not in whitelist/i',(string)$r['message'],$m) && filter_var($m[1],FILTER_VALIDATE_IP)) {
+            if($diagnostic && $whitelist && preg_match('/\bip:\s*([0-9a-fA-F:.]+)\s+not in whitelist/i',(string)$r['message'],$m) && filter_var($m[1],FILTER_VALIDATE_IP)) {
                 throw ApiError::conflict('Payme requires this server outgoing IP in the merchant whitelist: '.$m[1], 'payme_ip_whitelist');
             }
             throw ApiError::conflict($whitelist?'Payme server IP is not whitelisted. Ask the administrator to check the gateway connection.':'Payme could not complete this request. Please try again.', $whitelist?'payme_ip_whitelist':'payme_gateway');
