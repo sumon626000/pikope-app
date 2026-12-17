@@ -2166,11 +2166,26 @@ CSS;
         self::pageLead('Automatic bKash / Nagad / Rocket deposits. API credentials stay on the server.');
         echo '<section class="section"><div class="card"><form method="post" action="',self::e($base),'/admin/chaopaopay/save">',self::csrfField($csrf),
             '<label class="check"><input type="checkbox" name="enabled" value="1"',!empty($c['enabled'])?' checked':'','> Enable ChaoPaoPay deposits</label><div class="grid">',
-            '<label>Merchant ID<input name="merchantId" maxlength="100" value="',self::e($c['merchantId']),'"></label>',
-            '<label>API key<input type="password" autocomplete="new-password" name="apiKey" maxlength="200" placeholder="', $c['apiKey']!==''?'Saved - leave blank to keep':'Not configured','"></label>',
-            '<label>Webhook secret<input type="password" autocomplete="new-password" name="secretKey" maxlength="200" placeholder="', $c['secretKey']!==''?'Saved - leave blank to keep':'Not configured','"></label></div>',
+            '<label>Merchant ID<input name="merchantId" maxlength="100" value="',self::e($c['merchantId']),'"></label>';
+        foreach (['apiKey'=>'API key','secretKey'=>'Webhook secret'] as $key=>$label) {
+            $saved=$c[$key]!=='';
+            echo '<label><span style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">',self::e($label),
+                '<span class="pill ', $saved?'good':'bad', '" data-credential-status data-saved="', $saved?'1':'0', '" role="status" aria-live="polite">',
+                $saved?'&#10003; Saved':'Not configured','</span></span>',
+                '<input type="password" autocomplete="new-password" data-credential-field name="',self::e($key),'" maxlength="200" placeholder="',
+                $saved?'Enter a new value to replace':'Enter '.self::e($label),'">',
+                '<small class="muted" style="display:block;margin-top:6px;line-height:1.5">',
+                $saved?'Saved on the server. Leave blank to keep it.':'Enter a value and click Save gateway.',
+                '</small></label>';
+        }
+        echo '</div>',
             '<p>Coins are credited on the full verified customer payment. Merchant fees are recorded separately in Finance. Deposit limits and coin rate use the existing Deposits settings.</p>',
             '<button>Save gateway</button></form></div>',
+            '<script>document.querySelectorAll("[data-credential-field]").forEach(function(input){',
+            'var badge=input.closest("label").querySelector("[data-credential-status]");',
+            'input.addEventListener("input",function(){var pending=input.value.trim()!=="";var saved=badge.dataset.saved==="1";',
+            'badge.textContent=pending?"New value - not saved":saved?"\u2713 Saved":"Not configured";',
+            'badge.className="pill "+(!pending&&saved?"good":"bad");});});</script>',
             '<div class="card"><h2>Connection and callback</h2><p>Webhook: <code>',self::e(rtrim(Config::get('APP_URL',''),'/').'/webhooks/chaopaopay'),'</code></p>',
             '<p>PayOut is not enabled. This gateway accepts coin purchases only.</p>',
             '<form method="post" action="',self::e($base),'/admin/chaopaopay/check">',self::csrfField($csrf),'<button>Check merchant connection</button></form></div>',
