@@ -213,7 +213,7 @@ final class Api
             throw ApiError::badRequest('Password must be at least 6 characters', 'weak_password');
         }
         if (Db::one('SELECT id FROM users WHERE phone = ?', [$phone]) !== null) {
-            throw ApiError::conflict('That mobile number is already registered', 'phone_taken');
+            throw ApiError::conflict('An account with this mobile number already exists. Please log in.', 'phone_taken');
         }
         WelcomeBonus::setup();
         $hash = password_hash($password, PASSWORD_DEFAULT);
@@ -252,6 +252,9 @@ final class Api
         $user = Db::one('SELECT * FROM users WHERE phone = ?', [$phone]);
         if ($user === null || !password_verify($password, (string) $user['password_hash'])) {
             Db::run('INSERT INTO login_attempts (email, ip) VALUES (?, ?)', [$phone, $ip]);
+            if ($user === null) {
+                throw new ApiError(401, 'account_not_found', 'No account found with this mobile number. Please sign up.');
+            }
             throw new ApiError(401, 'bad_credentials', 'Wrong mobile number or password');
         }
         Db::run('DELETE FROM login_attempts WHERE email = ?', [$phone]);

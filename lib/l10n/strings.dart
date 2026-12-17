@@ -1213,6 +1213,17 @@ class AppStrings {
   };
 
   /// Best-effort translation for common API English messages.
+  String get accountExistsLogin => _t(
+    'You already have an account with this mobile number. Please log in.',
+    'এই মোবাইল নম্বরে আগে থেকেই অ্যাকাউন্ট আছে। অনুগ্রহ করে লগইন করুন।',
+  );
+  String get accountMissingSignup => _t(
+    'No account found with this mobile number. Please sign up.',
+    'এই মোবাইল নম্বরে কোনো অ্যাকাউন্ট নেই। অনুগ্রহ করে সাইন আপ করুন।',
+  );
+  String stakeFeeBreakdown(int stake, int fee) =>
+      _t('Stake $stake + fee $fee', 'বেট $stake + ফি $fee');
+
   String maybeApi(String message) {
     if (!isBn) return message;
     final m = message.toLowerCase();

@@ -44,11 +44,13 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
   bool _busy = false;
   late bool _signupMode;
   bool _hidePassword = true;
+  bool? _suggestSignup;
 
   void _selectMode(bool signup) {
     setState(() {
       _signupMode = signup;
       _error = null;
+      _suggestSignup = null;
     });
   }
 
@@ -129,6 +131,7 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
     setState(() {
       _busy = true;
       _error = null;
+      _suggestSignup = null;
     });
     try {
       await action();
@@ -148,7 +151,19 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
       widget.onAuthenticated();
     } on ApiException catch (e) {
       if (mounted) {
-        setState(() => _error = ref.read(stringsProvider).maybeApi(e.message));
+        final t = ref.read(stringsProvider);
+        setState(() {
+          _error = switch (e.code) {
+            'phone_taken' => t.accountExistsLogin,
+            'account_not_found' => t.accountMissingSignup,
+            _ => t.maybeApi(e.message),
+          };
+          _suggestSignup = switch (e.code) {
+            'phone_taken' => false,
+            'account_not_found' => true,
+            _ => null,
+          };
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -230,10 +245,17 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
                 ),
                 IconButton(
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
                   padding: EdgeInsets.zero,
                   onPressed: widget.onClose,
-                  icon: const Icon(Icons.close_rounded, color: Colors.white, size: 26),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 26,
+                  ),
                 ),
               ],
             )
@@ -484,6 +506,11 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
                   color: AppColors.danger,
                 ),
               ),
+            ),
+          if (_suggestSignup != null)
+            TextButton(
+              onPressed: _busy ? null : () => _selectMode(_suggestSignup!),
+              child: Text(_suggestSignup! ? s.signUp : s.logIn),
             ),
           SizedBox(height: compact ? 10 : DesignSpacing.x4),
           Wrap(

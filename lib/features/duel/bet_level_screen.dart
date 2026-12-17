@@ -384,7 +384,9 @@ class _Carousel extends StatelessWidget {
               child: AnimatedBuilder(
                 animation: controller,
                 builder: (context, _) {
-                  final page = controller.position.haveDimensions
+                  final page =
+                      controller.hasClients &&
+                          controller.position.haveDimensions
                       ? (controller.page ?? selected.toDouble())
                       : selected.toDouble();
                   final order = [for (var i = 0; i < levels.length; i++) i]
@@ -777,6 +779,13 @@ class _LevelCard extends ConsumerWidget {
               ],
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+              t.stakeFeeBreakdown(level.stake, level.fee),
+              style: pcText(20, weight: FontWeight.w500),
+            ),
+          ),
           if (poker)
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
@@ -798,10 +807,7 @@ class _LevelCard extends ConsumerWidget {
                   size: 28,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  '$seats',
-                  style: pcText(26, weight: FontWeight.w600),
-                ),
+                Text('$seats', style: pcText(26, weight: FontWeight.w600)),
                 const Spacer(),
                 if (active)
                   affordable
