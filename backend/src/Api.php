@@ -14,13 +14,14 @@ final class Api
     public static function handle(): never
     {
         if (Http::method() === 'GET' && Http::path() === '/deposit/chaopaopay/return') ChaoPaoPay::returnHtml();
-        if (Http::method() === 'POST' && Http::path() === '/webhooks/chaopaopay') {
+        if (Http::method() === 'POST' && in_array(Http::path(),['/webhooks/chaopaopay','/webhooks/chaopaopay/payout'],true)) {
             try {
                 $raw = file_get_contents('php://input') ?: '';
                 if (strlen($raw)>65536) throw ApiError::badRequest('Callback too large.');
                 $body = json_decode($raw,true);
                 if (!is_array($body)) throw ApiError::badRequest('Invalid callback.');
-                Http::json(ChaoPaoPay::webhook($body));
+                Http::json(Http::path()==='/webhooks/chaopaopay/payout' || ($body['type']??'')==='payout'
+                    ? ChaoPaoPayout::webhook($body) : ChaoPaoPay::webhook($body));
             } catch (ApiError $e) {
                 Http::json(['success'=>false,'error'=>$e->errorCode],$e->status);
             } catch (\Throwable) {
@@ -585,7 +586,7 @@ final class Api
         $coins = self::int(Http::body(), 'coins');
         $provider = Http::str('walletProvider', 24);
         $wallet = Http::str('walletNumber', 20);
-        return Redeem::create((int) Auth::user()['id'], $coins, $provider, $wallet);
+        return Redeem::create((int) Auth::user()['id'], $coins, $provider, $wallet, Http::str('requestKey',80,false));
     }
 
     private static function redeemCancel(): array

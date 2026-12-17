@@ -14,6 +14,7 @@ final class Finance
         ZiniPay::ensureTable();
         NowPayments::ensureTable();
         ChaoPaoPay::ensureTable();
+        ChaoPaoPayout::ensureTable();
         Economy::ensureRedeemableColumn();
         AdminAudit::setup();
         Db::run("CREATE TABLE IF NOT EXISTS finance_payouts (
@@ -244,6 +245,9 @@ final class Finance
             Db::transaction(static function () use ($id, $reference, $note): void {
                 $r = Db::one('SELECT r.* FROM redeem_requests r JOIN users u ON u.id=r.user_id AND u.is_bot=0 WHERE r.id=? FOR UPDATE', [$id]);
                 if (!$r || $r['status'] !== 'approved') throw ApiError::badRequest('Only an approved request can be marked paid.');
+                if (Db::one('SELECT redeem_id FROM chaopaopay_payouts WHERE redeem_id=?',[$id])) {
+                    throw ApiError::conflict('This request is managed by the gateway. Check its payout status instead.');
+                }
                 $existing = Db::one('SELECT reference FROM finance_payouts WHERE redeem_id=?', [$id]);
                 if ($existing) {
                     if ($existing['reference'] !== $reference) throw ApiError::conflict('This redeem is already paid with a different reference.');

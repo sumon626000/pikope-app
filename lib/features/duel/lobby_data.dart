@@ -238,9 +238,13 @@ class RedeemConfig {
     required this.coinPerBdt,
     required this.providers,
     this.pageText = const {},
+    this.autoPayoutEnabled = false,
+    this.autoPayoutLimit = 1000,
   });
 
   final Map<String, dynamic> pageText;
+  final bool autoPayoutEnabled;
+  final int autoPayoutLimit;
   final bool enabled;
   final int minCoins;
   final int maxCoins;
@@ -257,6 +261,8 @@ class RedeemConfig {
       maxPendingPerUser: j['maxPendingPerUser'] as int? ?? 2,
       coinPerBdt: coinPerBdt,
       pageText: Map<String, dynamic>.from(j['pageText'] as Map? ?? const {}),
+      autoPayoutEnabled: j['autoPayoutEnabled'] as bool? ?? false,
+      autoPayoutLimit: (j['autoPayoutLimit'] as num?)?.toInt() ?? 1000,
       providers: [
         for (final p
             in (j['providers'] as List? ?? const [])

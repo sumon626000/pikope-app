@@ -38,6 +38,17 @@ final class Admin
             self::requireCsrf($csrf);
             AdminAudit::start($path);
             switch ($path) {
+                case '/admin/redeem/payout-check':
+                    try { ChaoPaoPayout::reconcile((int)($_POST['id']??0)); }
+                    catch (ApiError $e) { self::fail($e->getMessage(),'/admin/redeems?status=approved'); }
+                    self::back('/admin/redeems?status=approved','Payout status checked. No payout was resent.');
+                case '/admin/redeem/payout-send':
+                    ChaoPaoPayout::dispatch((int)($_POST['id']??0));
+                    self::back('/admin/redeems?status=approved','Queued payout checked. See its gateway status below.');
+                case '/admin/redeem/payout-cancel':
+                    try { ChaoPaoPayout::cancelQueued((int)($_POST['id']??0)); }
+                    catch (ApiError $e) { self::fail($e->getMessage(),'/admin/redeems?status=approved'); }
+                    self::back('/admin/redeems?status=rejected','Unsent payout cancelled and coins refunded.');
                 case '/admin/finance/expense':
                 case '/admin/finance/expense/void':
                 case '/admin/finance/partner':
@@ -1941,14 +1952,16 @@ CSS;
 
     private static function saveRedeemConfig(): never
     {
-        Redeem::save([
+        try { Redeem::save([
             'enabled' => ($_POST['enabled'] ?? '0') === '1',
             'minCoins' => (int) ($_POST['minCoins'] ?? 300),
             'maxCoins' => (int) ($_POST['maxCoins'] ?? 200000),
             'maxPendingPerUser' => (int) ($_POST['maxPendingPerUser'] ?? 2),
             'coinPerBdt' => 1,
             'pageText' => $_POST['pageText'] ?? [],
-        ]);
+            'autoPayoutEnabled' => isset($_POST['autoPayoutEnabled']),
+            'autoPayoutLimit' => (int)($_POST['autoPayoutLimit']??1000),
+        ]); } catch (ApiError $e) { self::fail($e->getMessage(),'/admin/redeems'); }
         self::back('/admin/redeems', 'Redeem settings saved.');
     }
 
@@ -1977,12 +1990,13 @@ CSS;
         $base = self::base();
         Finance::setup();
         $status = (string) ($_GET['status'] ?? 'pending');
-        if (!in_array($status, ['pending', 'approved', 'paid', 'rejected', 'cancelled', 'all'], true)) {
+        if (!in_array($status, ['pending', 'processing', 'approved', 'paid', 'rejected', 'cancelled', 'all'], true)) {
             $status = 'pending';
         }
         $where = match ($status) {
             'all' => '1=1',
             'paid' => 'EXISTS (SELECT 1 FROM finance_payouts p WHERE p.redeem_id=r.id)',
+            'processing' => "EXISTS (SELECT 1 FROM chaopaopay_payouts p WHERE p.redeem_id=r.id AND p.state IN ('queued','sending','pending','processing','uncertain'))",
             'approved' => "r.status='approved' AND NOT EXISTS (SELECT 1 FROM finance_payouts p WHERE p.redeem_id=r.id)",
             default => 'r.status = ' . Db::pdo()->quote($status),
         };
@@ -1996,6 +2010,7 @@ CSS;
         );
         foreach ($rows as &$redeemRow) {
             $redeemRow['payout'] = Db::one('SELECT * FROM finance_payouts WHERE redeem_id=?', [(int) $redeemRow['id']]);
+            $redeemRow['gatewayPayout'] = ChaoPaoPayout::metadata((int)$redeemRow['id']);
         }
         unset($redeemRow);
         $c = Redeem::config();
@@ -2003,6 +2018,7 @@ CSS;
         self::pageLead('Cash out to bKash / Nagad / Rocket. Coins are held on submit; reject refunds the player.');
         echo '<div class="filters">',
             '<a class="', $status === 'pending' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=pending">Pending</a>',
+            '<a class="', $status === 'processing' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=processing">Gateway processing</a>',
             '<a class="', $status === 'approved' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=approved">Approved / unpaid</a>',
             '<a class="', $status === 'paid' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=paid">Paid</a>',
             '<a class="', $status === 'rejected' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=rejected">Rejected</a>',
@@ -2013,12 +2029,13 @@ CSS;
         foreach ($rows as $r) {
             $prov = Redeem::PROVIDERS[(string) $r['wallet_provider']] ?? $r['wallet_provider'];
             $phone = isset($r['phone']) && $r['phone'] !== null && $r['phone'] !== '' ? Phone::display((string) $r['phone']) : '—';
-            $pill = $r['payout'] !== null ? '<span class="pill good">paid</span>' : match ($r['status']) {
+            $pill = $r['payout'] !== null ? '<span class="pill good">paid</span>' : ($r['gatewayPayout'] && $r['status']==='approved'
+                ? '<span class="pill">gateway: '.self::e($r['gatewayPayout']['state']).'</span>' : match ($r['status']) {
                 'pending' => '<span class="pill">pending</span>',
                 'approved' => '<span class="pill good">approved</span>',
                 'cancelled' => '<span class="pill">cancelled</span>',
                 default => '<span class="pill bad">rejected</span>',
-            };
+            });
             echo '<article class="redeem-card"><div class="redeem-card-head"><div><span class="muted">Request #', (int) $r['id'], '</span><h3><a href="', self::e($base), '/admin/player?id=', (int) $r['user_id'], '">', self::e($r['display_name']), '</a></h3></div>', $pill,
                 '<div class="redeem-amount">', self::e($r['bdt_amount']), ' BDT<small>', self::e($r['coins']), ' Piko coin</small></div></div>',
                 '<dl class="redeem-facts"><div><dt>Wallet</dt><dd>', self::e($prov), ' <code>', self::e($r['wallet_number']), '</code></dd></div>',
@@ -2030,6 +2047,15 @@ CSS;
             if ($r['payout'] !== null) {
                 echo 'Paid ', self::e($r['payout']['paid_at']), ' by ', self::e($r['payout']['actor']),
                     '<br>Reference ', self::e($r['payout']['reference']);
+            } elseif ($r['gatewayPayout'] && $r['status']==='approved') {
+                echo '<p class="hint">Funds held while the gateway verifies payment. Do not send a separate manual payout.</p>',
+                    '<form method="post" action="',self::e($base),'/admin/redeem/payout-check">',self::csrfField($csrf),
+                    '<input type="hidden" name="id" value="',(int)$r['id'],'"><button>Check gateway status</button></form>';
+                if ($r['gatewayPayout']['state']==='queued') echo '<form method="post" action="',self::e($base),'/admin/redeem/payout-cancel">',self::csrfField($csrf),
+                    '<input type="hidden" name="id" value="',(int)$r['id'],'"><button class="danger">Cancel unsent payout / refund</button></form>';
+                if ($r['gatewayPayout']['state']==='queued') echo '<form method="post" action="',self::e($base),'/admin/redeem/payout-send">',self::csrfField($csrf),
+                    '<input type="hidden" name="id" value="',(int)$r['id'],'"><button>Send queued payout</button></form>';
+                if ($r['gatewayPayout']['error_code']) echo '<p class="hint">',self::e($r['gatewayPayout']['error_code']),'</p>';
             } elseif ($r['status'] === 'approved') {
                 echo '<details class="redeem-review"><summary>Mark paid</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/paid">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', (int) $r['id'], '">',
@@ -2037,10 +2063,10 @@ CSS;
                     '<input name="note" maxlength="255" placeholder="Payment note">',
                     '<button>Confirm money sent / mark paid</button></form></details>';
             } elseif ($r['status'] === 'pending') {
-                echo '<details class="redeem-review approve"><summary>Approve</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/approve">', self::csrfField($csrf),
+                echo '<details class="redeem-review approve"><summary>',!empty($c['autoPayoutEnabled'])?'Approve &amp; pay':'Approve','</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/approve">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', self::e($r['id']), '">',
                     '<label>Approval note (optional)<input name="note" placeholder="Add a note" maxlength="255"></label>',
-                    '<button class="ok">Confirm approve</button></form></details>',
+                    '<button class="ok">',!empty($c['autoPayoutEnabled'])?'Confirm approval &amp; send payout':'Confirm approve','</button></form></details>',
                     '<details class="redeem-review reject"><summary>Reject</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/reject">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', self::e($r['id']), '">',
                     '<label>Rejection reason<input name="note" placeholder="Reason shown to player" maxlength="255" required></label>',
@@ -2056,7 +2082,10 @@ CSS;
         echo '</div>', self::pager('page', $page, $total, ['status' => $status]), '</section>',
             '<section class="section"><h2>Redeem settings</h2><div class="card"><form method="post" action="', self::e($base), '/admin/redeem/save">', self::csrfField($csrf),
             '<label class="check"><input type="checkbox" name="enabled" value="1"', $c['enabled'] ? ' checked' : '', '> Allow redeem in the app</label>',
+            '<label class="check"><input type="checkbox" name="autoPayoutEnabled" value="1"', !empty($c['autoPayoutEnabled'])?' checked':'', '> Enable ChaoPaoPay automatic payouts</label>',
+            '<p>When enabled, requests up to and including the limit are sent automatically. Larger requests stay pending until an admin chooses Approve &amp; pay. Turning this off does not cancel payouts already submitted.</p>',
             '<div class="grid">',
+            '<label>Automatic payout limit (BDT per request)<input type="number" name="autoPayoutLimit" min="0" max="50000000" value="',self::e($c['autoPayoutLimit']),'"><small>0 = every request needs admin review. 1 Piko = 1 BDT.</small></label>',
             '<label>Min Pico coin<input type="number" name="minCoins" value="', self::e($c['minCoins']), '"></label>',
             '<label>Max Pico coin<input type="number" name="maxCoins" value="', self::e($c['maxCoins']), '"></label>',
             '<label>Max pending / player<input type="number" name="maxPendingPerUser" value="', self::e($c['maxPendingPerUser']), '"></label>',
@@ -2190,7 +2219,7 @@ CSS;
             '<p>Coins are credited on the full verified customer payment. Merchant fees are recorded separately in Finance. Deposit limits and coin rate use the existing Deposits settings.</p>',
             '<button>Save gateway</button></form></div>',
             '<div class="card"><h2>Connection and callback</h2><p>Webhook: <code>',self::e(rtrim(Config::get('APP_URL',''),'/').'/webhooks/chaopaopay'),'</code></p>',
-            '<p>PayOut is not enabled. This gateway accepts coin purchases only.</p>',
+            '<p>Automatic redeem payouts are controlled in <a href="',self::e($base),'/admin/redeems">Redeem settings</a>. Merchant balance must cover the payout and provider fees.</p>',
             '<form method="post" action="',self::e($base),'/admin/chaopaopay/check">',self::csrfField($csrf),'<button>Check merchant connection</button></form></div>',
             '<h2>Latest payments</h2>',self::tableScrollOpen(),'<table><tr><th>Order<th>Player<th>Channel<th>BDT<th>Coins<th>Status<th>Credited<th>Fee BDT<th>Created</tr>';
         foreach (Db::all('SELECT * FROM chaopaopay_deposits ORDER BY id DESC LIMIT 100') as $row) {

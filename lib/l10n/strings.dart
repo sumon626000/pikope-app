@@ -508,6 +508,18 @@ class AppStrings {
       _t('Your personal wallet number', 'আপনার ব্যক্তিগত ওয়ালেট নম্বর');
   String get submitRedeem => _t('SUBMIT REDEEM REQUEST', 'রিডিম অনুরোধ জমা');
   String get submitRedeemShort => _t('SUBMIT REDEEM', 'রিডিম জমা দিন');
+  String redeemProcessingBody(int bdt) => _t(
+    '$bdt BDT payout is processing. Check History for confirmation.',
+    '$bdt টাকার পেমেন্ট প্রসেস হচ্ছে। নিশ্চিত অবস্থা History-তে দেখুন।',
+  );
+  String redeemPaidBody(int bdt) => _t(
+    '$bdt BDT has been sent to your wallet.',
+    '$bdt টাকা আপনার ওয়ালেটে পাঠানো হয়েছে।',
+  );
+  String autoPayoutHint(int limit) => _t(
+    'Up to $limit BDT: automatic payout. Higher amounts require admin review.',
+    '$limit টাকা পর্যন্ত অটো পেমেন্ট। বেশি হলে অ্যাডমিনের অনুমোদন লাগবে।',
+  );
   String redeemSentBody(int bdt) => _t(
     'Admin will review. $bdt BDT to your wallet when approved.',
     'অ্যাডমিন দেখবে। অনুমোদনে $bdt টাকা ওয়ালেটে।',
@@ -539,6 +551,8 @@ class AppStrings {
   String statusLabel(String status) {
     if (!isBn) return status.toUpperCase();
     switch (status) {
+      case 'processing':
+        return 'প্রসেস হচ্ছে';
       case 'approved':
         return 'অনুমোদিত';
       case 'paid':

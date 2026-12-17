@@ -271,17 +271,29 @@ class SessionNotifier extends Notifier<SessionState> {
     return r['request'] as Map<String, dynamic>;
   }
 
+  String? _redeemRetryKey;
+  String? _redeemRetryPayload;
+
   Future<Map<String, dynamic>> submitRedeem({
     required int coins,
     required String walletProvider,
     required String walletNumber,
   }) async {
     await ensureSignedIn();
+    final payload =
+        '$coins|$walletProvider|${walletNumber.replaceAll(RegExp(r"\D"), "")}';
+    if (_redeemRetryPayload != payload || _redeemRetryKey == null) {
+      _redeemRetryPayload = payload;
+      _redeemRetryKey = _newIdempotencyKey();
+    }
     final r = await _api.post('/redeem/request', {
       'coins': coins,
       'walletProvider': walletProvider,
       'walletNumber': walletNumber,
+      'requestKey': _redeemRetryKey,
     });
+    _redeemRetryKey = null;
+    _redeemRetryPayload = null;
     _adopt(r['user'] as Map<String, dynamic>);
     return r['request'] as Map<String, dynamic>;
   }

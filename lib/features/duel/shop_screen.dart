@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1090,17 +1092,23 @@ class _PendingRedeemRowState extends ConsumerState<_PendingRedeemRow> {
               style: AppText.label(18, weight: FontWeight.w800),
             ),
           ),
-          TextButton(
-            onPressed: _busy ? null : _cancel,
-            child: Text(
-              _busy ? '…' : t.redeemCancel,
-              style: AppText.label(
-                18,
-                color: DuelColors.red,
-                weight: FontWeight.w900,
+          if (r['canCancel'] == true)
+            TextButton(
+              onPressed: _busy ? null : _cancel,
+              child: Text(
+                _busy ? '…' : t.redeemCancel,
+                style: AppText.label(
+                  18,
+                  color: DuelColors.red,
+                  weight: FontWeight.w900,
+                ),
               ),
             ),
-          ),
+          if (r['canCancel'] != true)
+            Text(
+              t.statusLabel(r['status'] as String),
+              style: AppText.label(14, color: DuelColors.gold),
+            ),
         ],
       ),
     );
@@ -1124,6 +1132,10 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
   bool _busy = false;
   String? _error;
   late Future<List<Map<String, dynamic>>> _pending;
+  Timer? _pendingPoll;
+  bool _awaitingPayout = false;
+  bool _refreshingPending = false;
+  int _pendingGeneration = 0;
 
   @override
   void initState() {
@@ -1132,17 +1144,50 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
       _provider = widget.config.providers.first.id;
     }
     _reloadPending();
+    _pendingPoll = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted &&
+          _awaitingPayout &&
+          !_refreshingPending &&
+          !_busy &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
+        setState(_reloadPending);
+      }
+    });
   }
 
   void _reloadPending() {
+    final generation = ++_pendingGeneration;
+    _refreshingPending = true;
     _pending = ref
         .read(sessionProvider.notifier)
         .redeemRequests()
-        .then((list) => list.where((r) => r['status'] == 'pending').toList());
+        .then((list) async {
+          if (generation == _pendingGeneration) {
+            _awaitingPayout = list.any(
+              (r) => r['status'] == 'pending' || r['status'] == 'processing',
+            );
+          }
+          if (mounted && generation == _pendingGeneration) {
+            try {
+              await ref.read(sessionProvider.notifier).refresh();
+            } on ApiException {
+              // Keep the confirmed request list when only the wallet refresh fails.
+            }
+          }
+          return list
+              .where(
+                (r) => r['status'] == 'pending' || r['status'] == 'processing',
+              )
+              .toList();
+        })
+        .whenComplete(() {
+          if (generation == _pendingGeneration) _refreshingPending = false;
+        });
   }
 
   @override
   void dispose() {
+    _pendingPoll?.cancel();
     _coins.dispose();
     _wallet.dispose();
     super.dispose();
@@ -1192,7 +1237,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
       _error = null;
     });
     try {
-      await ref
+      final request = await ref
           .read(sessionProvider.notifier)
           .submitRedeem(
             coins: coins,
@@ -1205,7 +1250,13 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
         showDuelMessage(
           context,
           title: t.redeemSent,
-          body: t.redeemSentBody(_bdt),
+          body: request['status'] == 'paid'
+              ? t.redeemPaidBody(_bdt)
+              : request['status'] == 'processing'
+              ? t.redeemProcessingBody(_bdt)
+              : request['status'] == 'rejected'
+              ? (request['adminNote'] as String? ?? t.redeemCancelled)
+              : t.redeemSentBody(_bdt),
           icon: Icons.check_circle_rounded,
         );
         _coins.clear();
@@ -1293,6 +1344,7 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
     required bool phone,
     required bool scrollable,
   }) {
+    final cfg = widget.config;
     final mainBalance = ref.watch(sessionProvider).walletCoins;
     final redeemAvailable = ref.watch(sessionProvider).redeemableCoins;
     final body = Column(
@@ -1387,6 +1439,14 @@ class _RedeemTabState extends ConsumerState<_RedeemTab> {
           softWrap: true,
           style: AppText.label(phone ? 10 : 18, color: DuelColors.dim),
         ),
+        if (cfg.autoPayoutEnabled && cfg.autoPayoutLimit > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              t.autoPayoutHint(cfg.autoPayoutLimit),
+              style: AppText.label(phone ? 10 : 16, color: DuelColors.gold),
+            ),
+          ),
 
         SizedBox(height: phone ? 6 : 22),
         TextField(
@@ -1634,7 +1694,7 @@ class _ActivityRow extends ConsumerWidget {
     }
     if (kind == 'redeem') {
       final status = item['status'] as String;
-      final color = status == 'approved'
+      final color = status == 'approved' || status == 'paid'
           ? DuelColors.green
           : status == 'rejected'
           ? DuelColors.red

@@ -13,6 +13,8 @@ final class Redeem
         'maxPendingPerUser' => 2,
         'coinPerBdt' => 1,
         'pageText' => [],
+        'autoPayoutEnabled' => false,
+        'autoPayoutLimit' => 1000,
     ];
 
     public const PROVIDERS = ['bkash' => 'bKash', 'nagad' => 'Nagad', 'rocket' => 'Rocket'];
@@ -35,6 +37,9 @@ final class Redeem
     /** @param array<string,mixed> $raw */
     public static function save(array $raw): void
     {
+        if (!empty($raw['autoPayoutEnabled']) && !ChaoPaoPay::payoutConfigured()) {
+            throw ApiError::badRequest('Save merchant API credentials and webhook secret before enabling automatic payouts.');
+        }
         Db::run(
             "INSERT INTO settings (k, v) VALUES ('redeem', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)",
             [json_encode(self::normalize($raw))]
@@ -53,6 +58,8 @@ final class Redeem
             'maxPendingPerUser' => (int) $c['maxPendingPerUser'],
             'coinPerBdt' => (int) $c['coinPerBdt'],
             'pageText' => $c['pageText'],
+            'autoPayoutEnabled' => (bool)$c['autoPayoutEnabled'],
+            'autoPayoutLimit' => (int)$c['autoPayoutLimit'],
             'providers' => array_map(
                 static fn (string $id, string $label): array => ['id' => $id, 'label' => $label],
                 array_keys(self::PROVIDERS),
@@ -62,7 +69,7 @@ final class Redeem
     }
 
     /** @return array<string,mixed> */
-    public static function create(int $userId, int $coins, string $provider, string $walletNumber): array
+    public static function create(int $userId, int $coins, string $provider, string $walletNumber, string $requestKey='', ?callable $payoutTransport=null): array
     {
         $c = self::config();
         if (!$c['enabled']) {
@@ -73,6 +80,7 @@ final class Redeem
             throw ApiError::badRequest('Choose bKash, Nagad or Rocket.', 'bad_wallet');
         }
         $wallet = self::normalizeWallet($walletNumber);
+        if ($requestKey!=='' && !preg_match('/^[a-zA-Z0-9_-]{12,80}$/D',$requestKey)) throw ApiError::badRequest('Invalid redeem request key.');
         $min = (int) $c['minCoins'];
         $max = (int) $c['maxCoins'];
         if ($coins < $min || $coins > $max) {
@@ -80,29 +88,41 @@ final class Redeem
             throw ApiError::badRequest("Redeem between $min and $max Pico coin.", 'bad_amount');
         }
         Economy::ensureRedeemableColumn();
+        Finance::setup();
+        Economy::ensureBoardColumns();
         $rate = max(1, (int) $c['coinPerBdt']);
         $bdt = intdiv($coins, $rate);
         if ($bdt < 1) {
             throw ApiError::badRequest('Amount too small.', 'bad_amount');
         }
         $maxPending = (int) $c['maxPendingPerUser'];
+        $auto=ChaoPaoPayout::automatic($bdt,$c);
 
-        return Db::transaction(static function () use ($userId, $coins, $bdt, $provider, $wallet, $maxPending): array {
-            $u = Db::one('SELECT id, redeemable_coins FROM users WHERE id = ? FOR UPDATE', [$userId]);
+        try { $id=Db::transaction(static function () use ($userId, $coins, $bdt, $provider, $wallet, $maxPending, $requestKey, $auto): int {
+            $u = Db::one('SELECT id, redeemable_coins, is_guest, is_bot, banned FROM users WHERE id = ? FOR UPDATE', [$userId]);
             if ($u === null) {
                 throw ApiError::notFound('No such player');
             }
+            if ($u['is_guest'] || $u['is_bot'] || $u['banned']) throw ApiError::unauthorized();
+            if ($requestKey!=='') {
+                $existing=Db::one('SELECT r.* FROM redeem_submit_keys k JOIN redeem_requests r ON r.id=k.redeem_id WHERE k.user_id=? AND k.request_key=?',[$userId,$requestKey]);
+                if ($existing) {
+                    if ((int)$existing['coins']!==$coins || $existing['wallet_provider']!==$provider || $existing['wallet_number']!==$wallet) throw ApiError::conflict('Request key was already used for another redeem.');
+                    return (int)$existing['id'];
+                }
+            }
+            // Protect older APKs and retries after a lost HTTP response, too.
+            $recent=Db::one("SELECT id FROM redeem_requests WHERE user_id=? AND coins=? AND wallet_provider=? AND wallet_number=?
+                AND status IN ('pending','approved') AND created_at>DATE_SUB(NOW(),INTERVAL 60 SECOND) ORDER BY id DESC LIMIT 1",[$userId,$coins,$provider,$wallet]);
+            if ($recent) {
+                if ($requestKey!=='') Db::run('INSERT INTO redeem_submit_keys(user_id,request_key,redeem_id) VALUES(?,?,?)',[$userId,$requestKey,$recent['id']]);
+                return (int)$recent['id'];
+            }
             if ($coins > (int) $u['redeemable_coins']) {
-                AdminAlert::signal(
-                    'redeem_abuse',
-                    'Illegal redeem attempt (win balance)',
-                    "user=$userId coins=$coins redeemable={$u['redeemable_coins']}",
-                    $userId
-                );
                 throw ApiError::conflict('Not enough redeemable win balance. Deposits cannot be cashed out.', 'not_enough_redeemable');
             }
             $pending = (int) Db::one(
-                "SELECT COUNT(*) AS n FROM redeem_requests WHERE user_id = ? AND status = 'pending'",
+                "SELECT COUNT(*) AS n FROM redeem_requests r WHERE user_id = ? AND (status = 'pending' OR (status='approved' AND NOT EXISTS (SELECT 1 FROM finance_payouts p WHERE p.redeem_id=r.id)))",
                 [$userId]
             )['n'];
             if ($pending >= $maxPending) {
@@ -115,18 +135,28 @@ final class Redeem
             );
             $id = Db::lastId();
             Economy::move($userId, -$coins, 'redeem:' . $id);
-            $row = Db::one('SELECT * FROM redeem_requests WHERE id = ?', [$id]);
-            $out = self::publicRow($row);
-            return [
-                'request' => $out,
-                'user' => Auth::publicUser(Db::one('SELECT * FROM users WHERE id = ?', [$userId])),
-            ];
-        });
+            if ($requestKey!=='') Db::run('INSERT INTO redeem_submit_keys(user_id,request_key,redeem_id) VALUES(?,?,?)',[$userId,$requestKey,$id]);
+            if ($auto) {
+                Db::run("UPDATE redeem_requests SET status='approved',admin_note='Automatic payout is processing.',reviewed_at=NOW() WHERE id=?",[$id]);
+                ChaoPaoPayout::queue($id);
+            }
+            return $id;
+        }); } catch (ApiError $e) {
+            if ($e->errorCode==='not_enough_redeemable') {
+                try { AdminAlert::signal('redeem_abuse','Illegal redeem attempt (win balance)',"user=$userId coins=$coins",$userId); } catch (\Throwable) {}
+            }
+            throw $e;
+        }
+        ChaoPaoPayout::dispatch($id,$payoutTransport);
+        return self::response($id,$userId);
     }
 
-    public static function approve(int $id, string $note = ''): void
+    public static function approve(int $id, string $note = '', ?callable $payoutTransport=null): void
     {
-        Db::transaction(static function () use ($id, $note): void {
+        Finance::setup();
+        $gateway=!empty(self::config()['autoPayoutEnabled']);
+        if ($gateway && !ChaoPaoPay::payoutConfigured()) throw ApiError::badRequest('Payout gateway is not configured.');
+        $r=Db::transaction(static function () use ($id, $note, $gateway): array {
             $r = Db::one('SELECT * FROM redeem_requests WHERE id = ? FOR UPDATE', [$id]);
             if ($r === null || $r['status'] !== 'pending') {
                 throw ApiError::badRequest('Request not found or already reviewed.', 'bad_redeem');
@@ -135,21 +165,26 @@ final class Redeem
                 'UPDATE redeem_requests SET status = \'approved\', admin_note = ?, reviewed_at = NOW() WHERE id = ?',
                 [trim($note) === '' ? null : trim($note), $id]
             );
-            Push::notifyUser(
+            if ($gateway) ChaoPaoPayout::queue($id);
+            return $r;
+        });
+        try { Push::notifyUser(
                 (int) $r['user_id'],
                 'redeem_approved',
                 'Redeem approved',
                 (int) $r['bdt_amount'] . ' BDT will be sent to your wallet.',
                 [],
                 'redeem_appr:' . $id
-            );
-        });
+            ); } catch (\Throwable) {}
+        if ($gateway) ChaoPaoPayout::dispatch($id,$payoutTransport);
     }
 
     /** Player cancels a pending request before admin review; coins are refunded. */
     public static function cancelByUser(int $userId, int $id): array
     {
-        return Db::transaction(static function () use ($userId, $id): array {
+        Finance::setup();
+        Economy::ensureBoardColumns();
+        $row=Db::transaction(static function () use ($userId, $id): array {
             $r = Db::one('SELECT * FROM redeem_requests WHERE id = ? FOR UPDATE', [$id]);
             if ($r === null || (int) $r['user_id'] !== $userId) {
                 throw ApiError::notFound('Request not found.');
@@ -163,24 +198,23 @@ final class Redeem
                 ['Cancelled by player', $id]
             );
             $row = Db::one('SELECT * FROM redeem_requests WHERE id = ?', [$id]);
-            Push::notifyUser(
+            return $row;
+        });
+        try { Push::notifyUser(
                 $userId,
                 'redeem_cancelled',
                 'Redeem cancelled',
                 (int) $row['coins'] . ' Pico coin returned to your wallet.',
                 [],
                 'redeem_cancel:' . $id
-            );
-            return [
-                'request' => self::publicRow($row),
-                'user' => Auth::publicUser(Db::one('SELECT * FROM users WHERE id = ?', [$userId])),
-            ];
-        });
+            ); } catch (\Throwable) {}
+        return self::response($id,$userId);
     }
 
     public static function reject(int $id, string $note = ''): void
     {
-        Db::transaction(static function () use ($id, $note): void {
+        Finance::setup();
+        $r=Db::transaction(static function () use ($id, $note): array {
             $r = Db::one('SELECT * FROM redeem_requests WHERE id = ? FOR UPDATE', [$id]);
             if ($r === null || $r['status'] !== 'pending') {
                 throw ApiError::badRequest('Request not found or already reviewed.', 'bad_redeem');
@@ -190,14 +224,17 @@ final class Redeem
                 'UPDATE redeem_requests SET status = \'rejected\', admin_note = ?, reviewed_at = NOW() WHERE id = ?',
                 [trim($note) === '' ? null : trim($note), $id]
             );
-            $msg = trim($note) !== '' ? trim($note) : 'Your redeem request was rejected and Pico coin was refunded.';
-            Push::notifyUser((int) $r['user_id'], 'redeem_rejected', 'Redeem rejected', $msg, [], 'redeem_rej:' . $id);
+            return $r;
         });
+        $msg = trim($note) !== '' ? trim($note) : 'Your redeem request was rejected and Pico coin was refunded.';
+        try { Push::notifyUser((int) $r['user_id'], 'redeem_rejected', 'Redeem rejected', $msg, [], 'redeem_rej:' . $id); } catch (\Throwable) {}
     }
 
     /** @return list<array<string,mixed>> */
     public static function listForUser(int $userId, int $limit = 40): array
     {
+        Finance::setup();
+        ChaoPaoPayout::refreshForUser($userId);
         $rows = Db::all(
             'SELECT * FROM redeem_requests WHERE user_id = ? ORDER BY id DESC LIMIT ' . max(1, min(100, $limit)),
             [$userId]
@@ -208,6 +245,8 @@ final class Redeem
     /** Unified timeline for the app (matches, wallet, redeems). */
     public static function activityFeed(int $userId, int $limit = 60): array
     {
+        Finance::setup();
+        ChaoPaoPayout::refreshForUser($userId);
         $limit = max(10, min(100, $limit));
         $items = [];
 
@@ -327,6 +366,9 @@ final class Redeem
     public static function publicRow(array $r): array
     {
         $prov = (string) $r['wallet_provider'];
+        $p=ChaoPaoPayout::metadata((int)$r['id']);
+        $paid=Db::one('SELECT reference FROM finance_payouts WHERE redeem_id=?',[(int)$r['id']]);
+        $status=$paid?'paid':($p && !in_array($p['state'],['completed','refunded'],true)?'processing':$r['status']);
         return [
             'id' => (int) $r['id'],
             'coins' => (int) $r['coins'],
@@ -335,12 +377,21 @@ final class Redeem
             'walletProviderLabel' => self::PROVIDERS[$prov] ?? $prov,
             'walletNumber' => self::maskWallet((string) $r['wallet_number']),
             'walletNumberFull' => (string) $r['wallet_number'],
-            'status' => $r['status'],
-            'canCancel' => $r['status'] === 'pending',
+            'status' => $status,
+            'canCancel' => $r['status'] === 'pending' && !$p,
+            'autoPayout' => $p!==null,
+            'payoutStatus' => $p['state']??null,
+            'payoutReference' => $paid['reference']??null,
             'adminNote' => $r['admin_note'],
             'createdAt' => strtotime((string) $r['created_at']) * 1000,
             'reviewedAt' => $r['reviewed_at'] !== null ? strtotime((string) $r['reviewed_at']) * 1000 : null,
         ];
+    }
+
+    private static function response(int $id,int $userId): array
+    {
+        return ['request'=>self::publicRow(Db::one('SELECT * FROM redeem_requests WHERE id=? AND user_id=?',[$id,$userId])),
+            'user'=>Auth::publicUser(Db::one('SELECT * FROM users WHERE id=?',[$userId]))];
     }
 
     /** @param array<string,mixed> $r Admin view with player info */
@@ -407,6 +458,8 @@ final class Redeem
             'maxPendingPerUser' => max(1, min(10, (int) ($raw['maxPendingPerUser'] ?? 2))),
             'coinPerBdt' => 1,
             'pageText' => self::normalizeText($raw['pageText'] ?? []),
+            'autoPayoutEnabled' => !empty($raw['autoPayoutEnabled']),
+            'autoPayoutLimit' => max(0,min(50_000_000,(int)($raw['autoPayoutLimit']??1000))),
         ];
     }
 }

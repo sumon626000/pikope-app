@@ -32,6 +32,27 @@ final class ChaoPaoPay
         return !empty($c['enabled']) && $c['merchantId']!=='' && $c['apiKey']!=='' && $c['secretKey']!=='';
     }
 
+    public static function payoutConfigured(): bool
+    {
+        $c=self::config();
+        return $c['merchantId']!=='' && $c['apiKey']!=='' && $c['secretKey']!=='';
+    }
+
+    public static function createPayout(array $body): array
+    {
+        return self::request('/payout/create.php',$body);
+    }
+
+    public static function payoutStatus(string $order): array
+    {
+        return self::request('/transaction/status.php',['trx_id'=>$order],false,8);
+    }
+
+    public static function payoutBalance(): array
+    {
+        return self::request('/merchant/balance.php',[],true,8);
+    }
+
     public static function ensureTable(): void
     {
         Db::run("CREATE TABLE IF NOT EXISTS chaopaopay_deposits (
@@ -48,12 +69,12 @@ final class ChaoPaoPay
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
-    private static function request(string $path, array $body = [], bool $get = false): array
+    private static function request(string $path, array $body = [], bool $get = false, int $timeout=20): array
     {
         $c = self::config();
         if ($c['merchantId']==='' || $c['apiKey']==='') throw ApiError::badRequest('Payment gateway is not configured.');
         $ch = curl_init(self::API . $path);
-        $options = [CURLOPT_RETURNTRANSFER=>true, CURLOPT_CONNECTTIMEOUT=>8, CURLOPT_TIMEOUT=>20,
+        $options = [CURLOPT_RETURNTRANSFER=>true, CURLOPT_CONNECTTIMEOUT=>min(8,$timeout), CURLOPT_TIMEOUT=>$timeout,
             CURLOPT_FOLLOWLOCATION=>false, CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
             CURLOPT_HTTPHEADER=>['Content-Type: application/json','X-API-Key: '.$c['apiKey'],'X-Merchant-ID: '.$c['merchantId']]];
         if (!$get) $options += [CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>json_encode($body,JSON_THROW_ON_ERROR)];
