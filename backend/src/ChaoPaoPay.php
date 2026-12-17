@@ -63,6 +63,15 @@ final class ChaoPaoPay
         curl_close($ch);
         $result = is_string($raw) ? json_decode($raw,true) : null;
         if ($http<200 || $http>=300 || !is_array($result) || ($result['success'] ?? false)!==true || !is_array($result['data'] ?? null)) {
+            // Explain the provider's channel limits without reflecting arbitrary response text.
+            $message = is_array($result) ? ($result['message'] ?? null) : null;
+            if ($http===503 && is_string($message) && preg_match('/^No active channel available for this method and amount\. Allowed range: ([0-9,]+) - ([0-9,]+) BDT$/D',$message,$range)) {
+                $min=(int)str_replace(',','',$range[1]);
+                $max=(int)str_replace(',','',$range[2]);
+                if ($min>0 && $max>=$min && $max<=100000000) {
+                    throw ApiError::conflict('This payment method currently accepts '.number_format($min).' - '.number_format($max).' BDT. Please choose an amount in this range.', 'chaopao_amount_unavailable');
+                }
+            }
             // Do not reflect gateway bodies, credentials or transport diagnostics to players.
             throw ApiError::conflict('Payment gateway could not complete this request. Please try again.', 'chaopao_gateway');
         }
