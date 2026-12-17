@@ -11,11 +11,9 @@ if (Test-Path $envFile) {
 $flutter = 'C:\Users\sumon\Downloads\flutter_windows_3.44.5-stable\flutter\bin\flutter.bat'
 if (-not (Test-Path $flutter)) { $flutter = 'flutter' }
 
-Push-Location $here
-if (-not (Test-Path 'assets')) {
-    & (Join-Path $here 'setup-local.ps1')
-}
+Push-Location $root
 & (Join-Path $here 'generate-web-icons.ps1')
-& $flutter build web --release @define
+& $flutter build web --release --pwa-strategy=none @define
+if ($LASTEXITCODE -ne 0) { throw 'Web build failed' }
 Pop-Location
-Write-Host "Output: pikope-web\build\web"
+Write-Host "Output: build\web (shared APK project)"

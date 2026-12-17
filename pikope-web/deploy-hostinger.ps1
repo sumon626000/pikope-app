@@ -18,12 +18,10 @@ if (Test-Path $envFile) {
 $flutter = 'C:\Users\sumon\Downloads\flutter_windows_3.44.5-stable\flutter\bin\flutter.bat'
 if (-not (Test-Path $flutter)) { $flutter = 'flutter' }
 
-Push-Location $here
-if (-not (Test-Path 'assets')) {
-    & (Join-Path $here 'setup-local.ps1')
-}
-& $flutter build web --release --base-href $BaseHref @define
-$out = Join-Path $here 'build\web'
+Push-Location $root
+& $flutter build web --release --base-href $BaseHref --pwa-strategy=none @define
+if ($LASTEXITCODE -ne 0) { throw 'Web build failed' }
+$out = Join-Path $root 'build\web'
 if ($ZipOut -eq '') {
     $ZipOut = Join-Path $here ('dist\pikope-web-' + (Get-Date -Format 'yyyyMMdd-HHmm') + '.zip')
 }

@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'lib/**'
+      - 'web/**'
       - 'pikope-web/**'
       - 'pubspec.yaml'
       - 'pubspec.lock'
@@ -30,30 +31,37 @@ jobs:
           flutter-version: '3.44.5'
           cache: true
 
-      - name: Link shared assets into pikope-web
-        run: ln -sfn "${{ github.workspace }}/assets" pikope-web/assets
-
       - name: Refresh PWA icons
         run: |
           src=assets/icon/app_icon.png
           test -f "$src"
-          cp "$src" pikope-web/web/favicon.png
+          cp "$src" web/favicon.png
           for f in Icon-192.png Icon-512.png Icon-maskable-192.png Icon-maskable-512.png; do
-            cp "$src" "pikope-web/web/icons/$f"
+            cp "$src" "web/icons/$f"
           done
 
       - name: flutter pub get
         run: |
           flutter pub get
-          cd pikope-web && flutter pub get
 
       - name: Build web (release)
         env:
           PIKOPE_API_BASE_URL: ${{ vars.PIKOPE_API_BASE_URL }}
         run: |
           API="${PIKOPE_API_BASE_URL:-https://adminnew.pikope.com}"
-          cd pikope-web
-          flutter build web --release --base-href / --dart-define=API_BASE_URL="$API"
+          flutter build web --release --base-href / --pwa-strategy=none --dart-define=API_BASE_URL="$API"
+          python3 - <<'PY'
+          import json, os, pathlib
+          pathlib.Path('build/web/build-info.json').write_text(json.dumps({'commit': os.environ['GITHUB_SHA'], 'source': 'lib/main.dart', 'run': os.environ['GITHUB_RUN_ID']}))
+          PY
+
+      - name: Preserve web build for rollback
+        uses: actions/upload-artifact@v4
+        with:
+          name: pikope-web-release
+          path: build/web/
+          include-hidden-files: true
+          retention-days: 30
 
       # Never sync /download here — landing + APK own that folder. Bundling it
       # into the Flutter web FTP state caused 550 replace failures on config.js.
@@ -63,7 +71,7 @@ jobs:
           server: ${{ secrets.HOSTINGER_WEB_FTP_HOST }}
           username: ${{ secrets.HOSTINGER_WEB_FTP_USER }}
           password: ${{ secrets.HOSTINGER_WEB_FTP_PASSWORD }}
-          local-dir: pikope-web/build/web/
+          local-dir: build/web/
           server-dir: ${{ secrets.HOSTINGER_WEB_FTP_REMOTE_DIR }}/
           log-level: minimal
           exclude: |

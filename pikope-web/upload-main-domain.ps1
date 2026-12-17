@@ -44,7 +44,7 @@ if (-not $SkipBuild) {
     & (Join-Path $here 'deploy-hostinger.ps1')
 }
 
-if ($SourceDir -eq '') { $SourceDir = Join-Path $here 'build\web' }
+if ($SourceDir -eq '') { $SourceDir = Join-Path (Split-Path -Parent $here) 'build\web' }
 if (-not (Test-Path (Join-Path $SourceDir 'index.html'))) {
     Write-Error "No index.html in $SourceDir — run deploy-hostinger.ps1 first."
 }

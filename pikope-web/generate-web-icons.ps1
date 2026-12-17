@@ -7,9 +7,9 @@ if (-not (Test-Path $src)) {
     Write-Warning "Missing $src - skip icon copy."
     exit 0
 }
-$iconDir = Join-Path $here 'web\icons'
+$iconDir = Join-Path $root 'web\icons'
 New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
-Copy-Item -Force $src (Join-Path $here 'web\favicon.png')
+Copy-Item -Force $src (Join-Path $root 'web\favicon.png')
 foreach ($name in @('Icon-192.png', 'Icon-512.png', 'Icon-maskable-192.png', 'Icon-maskable-512.png')) {
     Copy-Item -Force $src (Join-Path $iconDir $name)
 }
