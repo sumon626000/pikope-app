@@ -82,6 +82,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       compact: true,
                       startInSignUp: widget.startInSignUp,
                       onAuthenticated: _onAuthenticated,
+                      onClose: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        Navigator.of(context).pop(false);
+                      },
                     ),
                   ),
                 ),

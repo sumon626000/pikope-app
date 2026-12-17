@@ -24,11 +24,13 @@ class LoginAuthPanel extends ConsumerStatefulWidget {
     required this.compact,
     required this.onAuthenticated,
     this.startInSignUp = false,
+    this.onClose,
   });
 
   final bool compact;
   final bool startInSignUp;
   final VoidCallback onAuthenticated;
+  final VoidCallback? onClose;
 
   @override
   ConsumerState<LoginAuthPanel> createState() => _LoginAuthPanelState();
@@ -215,11 +217,32 @@ class _LoginAuthPanelState extends ConsumerState<LoginAuthPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            titleCase(s.signUpOrLogin),
-            textAlign: compact ? TextAlign.center : TextAlign.start,
-            style: pcText(titleSize + (compact ? 2 : 0)),
-          ),
+          if (widget.onClose != null)
+            Row(
+              children: [
+                const SizedBox(width: 44),
+                Expanded(
+                  child: Text(
+                    titleCase(s.signUpOrLogin),
+                    textAlign: TextAlign.center,
+                    style: pcText(titleSize + (compact ? 2 : 0)),
+                  ),
+                ),
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                  padding: EdgeInsets.zero,
+                  onPressed: widget.onClose,
+                  icon: const Icon(Icons.close_rounded, color: Colors.white, size: 26),
+                ),
+              ],
+            )
+          else
+            Text(
+              titleCase(s.signUpOrLogin),
+              textAlign: compact ? TextAlign.center : TextAlign.start,
+              style: pcText(titleSize + (compact ? 2 : 0)),
+            ),
           if (!compact) ...[
             SizedBox(height: DesignSpacing.x3),
             Text(
