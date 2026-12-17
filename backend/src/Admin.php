@@ -99,6 +99,12 @@ final class Admin
                     self::saveDepositConfig();
                 case '/admin/zinipay/save':
                     self::saveZiniPayConfig();
+                case '/admin/chaopaopay/save':
+                    self::saveChaoPaoPay();
+                case '/admin/chaopaopay/check':
+                    try { ChaoPaoPay::checkConnection(); }
+                    catch (ApiError $e) { self::fail($e->getMessage(),'/admin/chaopaopay'); }
+                    self::back('/admin/chaopaopay','Merchant connection verified. No payment was created.');
                 case '/admin/nowpayments/save':
                     self::saveNowPaymentsConfig();
                 case '/admin/nowpayments/fx-save':
@@ -174,6 +180,7 @@ final class Admin
             '/admin/alerts' => self::alertsPage($csrf),
             '/admin/transfer' => self::transferPage($csrf),
             '/admin/zinipay' => self::ziniPayPage($csrf),
+            '/admin/chaopaopay' => self::chaoPaoPage($csrf),
             '/admin/nowpayments' => self::nowPaymentsPage($csrf),
             '/admin/landing' => self::landingPage($csrf),
             default => throw ApiError::notFound('No such endpoint'),
@@ -888,6 +895,7 @@ CSS;
                 'wallet' => ['Wallet history', '/admin/wallet'],
                 'transfer' => ['Coin transfer', '/admin/transfer'],
                 'zinipay' => ['ZiniPay gateway', '/admin/zinipay'],
+                'chaopaopay' => ['ChaoPaoPay gateway', '/admin/chaopaopay'],
                 'nowpayments' => ['Crypto gateway', '/admin/nowpayments'],
             ],
             'Games & coin shop' => [
@@ -2134,6 +2142,46 @@ CSS;
             'paymentType' => (string) ($_POST['paymentType'] ?? 'personal'),
         ]);
         self::back('/admin/deposits', 'Coin add settings saved.');
+    }
+
+    private static function saveChaoPaoPay(): never
+    {
+        $c = ChaoPaoPay::config();
+        foreach (['merchantId','apiKey','secretKey'] as $key) {
+            $value = trim((string)($_POST[$key] ?? ''));
+            if ($value!=='') $c[$key]=$value;
+        }
+        $c['enabled']=isset($_POST['enabled']);
+        try { ChaoPaoPay::save($c); }
+        catch (ApiError $e) { self::fail($e->getMessage(),'/admin/chaopaopay'); }
+        self::back('/admin/chaopaopay','ChaoPaoPay settings saved.');
+    }
+
+    private static function chaoPaoPage(string $csrf): never
+    {
+        $c=ChaoPaoPay::config();
+        $base=self::base();
+        ChaoPaoPay::ensureTable();
+        self::begin('ChaoPaoPay','chaopaopay');
+        self::pageLead('Automatic bKash / Nagad / Rocket deposits. API credentials stay on the server.');
+        echo '<section class="section"><div class="card"><form method="post" action="',self::e($base),'/admin/chaopaopay/save">',self::csrfField($csrf),
+            '<label class="check"><input type="checkbox" name="enabled" value="1"',!empty($c['enabled'])?' checked':'','> Enable ChaoPaoPay deposits</label><div class="grid">',
+            '<label>Merchant ID<input name="merchantId" maxlength="100" value="',self::e($c['merchantId']),'"></label>',
+            '<label>API key<input type="password" autocomplete="new-password" name="apiKey" maxlength="200" placeholder="', $c['apiKey']!==''?'Saved - leave blank to keep':'Not configured','"></label>',
+            '<label>Webhook secret<input type="password" autocomplete="new-password" name="secretKey" maxlength="200" placeholder="', $c['secretKey']!==''?'Saved - leave blank to keep':'Not configured','"></label></div>',
+            '<p>Coins are credited on the full verified customer payment. Merchant fees are recorded separately in Finance. Deposit limits and coin rate use the existing Deposits settings.</p>',
+            '<button>Save gateway</button></form></div>',
+            '<div class="card"><h2>Connection and callback</h2><p>Webhook: <code>',self::e(rtrim(Config::get('APP_URL',''),'/').'/webhooks/chaopaopay'),'</code></p>',
+            '<p>PayOut is not enabled. This gateway accepts coin purchases only.</p>',
+            '<form method="post" action="',self::e($base),'/admin/chaopaopay/check">',self::csrfField($csrf),'<button>Check merchant connection</button></form></div>',
+            '<h2>Latest payments</h2>',self::tableScrollOpen(),'<table><tr><th>Order<th>Player<th>Channel<th>BDT<th>Coins<th>Status<th>Credited<th>Fee BDT<th>Created</tr>';
+        foreach (Db::all('SELECT * FROM chaopaopay_deposits ORDER BY id DESC LIMIT 100') as $row) {
+            echo '<tr><td>',self::e($row['order_id']),'<td><a href="',self::e($base),'/admin/player?id=',(int)$row['user_id'],'">#',(int)$row['user_id'],'</a>',
+                '<td>',self::e(ChaoPaoPay::CHANNELS[(int)$row['method_code']] ?? ''),'<td>',(int)$row['bdt_amount'],'<td>',(int)$row['coins'],
+                '<td>',self::e($row['status']),'<td>',(int)$row['credited']?'Yes':'No','<td>',self::e(number_format((int)$row['fee_cents']/100,2)),'<td>',self::e($row['created_at']),'</tr>';
+        }
+        echo '</table>',self::tableScrollClose(),'</section>';
+        self::end();
     }
 
     private static function saveZiniPayConfig(): never

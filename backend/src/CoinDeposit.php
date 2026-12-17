@@ -69,6 +69,7 @@ final class CoinDeposit
             'enabled' => (bool) $c['enabled'],
             'manualEnabled' => (bool) $c['enabled'],
             'autoEnabled' => class_exists(ZiniPay::class) && ZiniPay::publicEnabled(),
+            'chaoPaoEnabled' => ChaoPaoPay::enabled(),
             'cryptoEnabled' => class_exists(NowPayments::class) && NowPayments::publicEnabled(),
             'minBdt' => (int) $c['minBdt'],
             'maxBdt' => (int) $c['maxBdt'],
@@ -283,6 +284,7 @@ final class CoinDeposit
 
     public static function walletLabel(string $reason): ?string
     {
+        if (str_starts_with($reason,'chaopao:')) return 'ChaoPaoPay deposit';
         if (str_starts_with($reason, 'deposit:')) {
             return 'Manual deposit approved';
         }

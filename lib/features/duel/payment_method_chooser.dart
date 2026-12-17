@@ -105,7 +105,9 @@ Future<ShopPayMethod?> showShopPaymentMethodChooser(
 }
 
 bool shopLocalPayAvailable(CoinDepositConfig cfg) =>
-    cfg.autoEnabled || (cfg.manualEnabled && cfg.agents.isNotEmpty);
+    cfg.chaoPaoEnabled ||
+    cfg.autoEnabled ||
+    (cfg.manualEnabled && cfg.agents.isNotEmpty);
 
 bool shopCryptoPayAvailable(CoinDepositConfig cfg) => cfg.cryptoEnabled;
 
@@ -135,10 +137,7 @@ class _PayArtButton extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: const Color(0xFF8C7CE8),
-                  width: 3,
-                ),
+                border: Border.all(color: const Color(0xFF8C7CE8), width: 3),
                 boxShadow: const [
                   BoxShadow(
                     color: Color(0x99000000),

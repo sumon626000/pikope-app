@@ -378,7 +378,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen>
       return;
     }
 
-    if (cfg.autoEnabled) {
+    if (cfg.chaoPaoEnabled || cfg.autoEnabled) {
       await openZiniPayDeposit(
         context,
         ref,

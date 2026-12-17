@@ -145,6 +145,7 @@ class CoinDepositConfig {
     required this.enabled,
     required this.manualEnabled,
     required this.autoEnabled,
+    this.chaoPaoEnabled = false,
     this.cryptoEnabled = false,
     required this.minBdt,
     required this.maxBdt,
@@ -160,6 +161,7 @@ class CoinDepositConfig {
   final bool enabled;
   final bool manualEnabled;
   final bool autoEnabled;
+  final bool chaoPaoEnabled;
   final bool cryptoEnabled;
   final int minBdt;
   final int maxBdt;
@@ -182,6 +184,7 @@ class CoinDepositConfig {
       manualEnabled:
           j['manualEnabled'] as bool? ?? j['enabled'] as bool? ?? false,
       autoEnabled: j['autoEnabled'] as bool? ?? false,
+      chaoPaoEnabled: j['chaoPaoEnabled'] as bool? ?? false,
       cryptoEnabled: j['cryptoEnabled'] as bool? ?? false,
       minBdt: j['minBdt'] as int? ?? 100,
       maxBdt: j['maxBdt'] as int? ?? 50000,

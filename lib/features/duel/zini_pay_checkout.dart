@@ -28,36 +28,89 @@ Future<void> openZiniPayDeposit(
   final t = ref.read(stringsProvider);
   if (bdt < config.minBdt || bdt > config.maxBdt) {
     if (context.mounted) {
-      showDuelMessage(context,
-          title: t.addCoinTitle, body: t.bdtRange(config.minBdt, config.maxBdt), icon: Icons.payments_outlined);
+      showDuelMessage(
+        context,
+        title: t.addCoinTitle,
+        body: t.bdtRange(config.minBdt, config.maxBdt),
+        icon: Icons.payments_outlined,
+      );
     }
     return;
   }
   if (!Env.hasBackend) {
     if (context.mounted) {
-      showDuelMessage(context, title: t.addCoinTitle, body: t.offlineServer, icon: Icons.cloud_off_rounded);
+      showDuelMessage(
+        context,
+        title: t.addCoinTitle,
+        body: t.offlineServer,
+        icon: Icons.cloud_off_rounded,
+      );
     }
     return;
   }
-  if (!config.autoEnabled) {
+  if (!config.autoEnabled && !config.chaoPaoEnabled) {
     if (context.mounted) {
-      showDuelMessage(context, title: t.addCoinTitle, body: t.paymentUnavailable, icon: Icons.payment_rounded);
+      showDuelMessage(
+        context,
+        title: t.addCoinTitle,
+        body: t.paymentUnavailable,
+        icon: Icons.payment_rounded,
+      );
     }
     return;
   }
   try {
-    final r = await ref.read(sessionProvider.notifier).startZiniPayDeposit(bdt, packId: packId, qty: qty);
+    final chaopao = config.chaoPaoEnabled;
+    int? method;
+    if (chaopao) {
+      method = await showDialog<int>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(t.choosePaymentMethod),
+          children: [
+            for (final entry in const {
+              101: 'bKash',
+              102: 'Nagad',
+              103: 'Rocket',
+            }.entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(ctx).pop(entry.key),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(entry.value),
+                ),
+              ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+            ),
+          ],
+        ),
+      );
+      if (method == null || !context.mounted) return;
+    }
+    final r = chaopao
+        ? await ref
+              .read(sessionProvider.notifier)
+              .startChaoPaoDeposit(bdt, method!, packId: packId, qty: qty)
+        : await ref
+              .read(sessionProvider.notifier)
+              .startZiniPayDeposit(bdt, packId: packId, qty: qty);
     final url = r['paymentUrl'] as String;
     final deposit = r['deposit'] as Map<String, dynamic>;
     final returnPath = r['returnPath'] as String? ?? '/deposit/zinipay/return';
     final depositId = deposit['id'] as int;
     if (!context.mounted) return;
     if (kIsWeb) {
-      await rememberPendingZiniPayDeposit(depositId);
+      await rememberPendingZiniPayDeposit(depositId, chaopao: chaopao);
       final ok = await launchUrl(Uri.parse(url), webOnlyWindowName: '_self');
       if (!ok && context.mounted) {
-        showDuelMessage(context,
-            title: t.addCoinTitle, body: t.paymentUnavailable, icon: Icons.open_in_browser_rounded);
+        showDuelMessage(
+          context,
+          title: t.addCoinTitle,
+          body: t.paymentUnavailable,
+          icon: Icons.open_in_browser_rounded,
+        );
       }
       return;
     }
@@ -67,12 +120,17 @@ Future<void> openZiniPayDeposit(
         paymentUrl: url,
         depositId: depositId,
         returnPath: returnPath,
+        chaopao: chaopao,
       ),
     );
   } on ApiException catch (e) {
     if (context.mounted) {
-      showDuelMessage(context,
-          title: t.addCoinTitle, body: t.maybeApi(e.message), icon: Icons.error_outline_rounded);
+      showDuelMessage(
+        context,
+        title: t.addCoinTitle,
+        body: t.maybeApi(e.message),
+        icon: Icons.error_outline_rounded,
+      );
     }
   }
 }
@@ -84,14 +142,17 @@ class ZiniPayCheckoutScreen extends ConsumerStatefulWidget {
     required this.paymentUrl,
     required this.depositId,
     required this.returnPath,
+    this.chaopao = false,
   });
 
   final String paymentUrl;
   final int depositId;
   final String returnPath;
+  final bool chaopao;
 
   @override
-  ConsumerState<ZiniPayCheckoutScreen> createState() => _ZiniPayCheckoutScreenState();
+  ConsumerState<ZiniPayCheckoutScreen> createState() =>
+      _ZiniPayCheckoutScreenState();
 }
 
 class _ZiniPayCheckoutScreenState extends ConsumerState<ZiniPayCheckoutScreen> {
@@ -121,10 +182,15 @@ class _ZiniPayCheckoutScreenState extends ConsumerState<ZiniPayCheckoutScreen> {
   }
 
   bool _handleReturnUrl(String url) {
-    if (!url.contains(widget.returnPath)) return false;
     final uri = Uri.tryParse(url);
     if (uri == null) return false;
-    final id = int.tryParse(uri.queryParameters['deposit'] ?? '') ?? widget.depositId;
+    final api = Uri.parse(Env.apiBaseUrl);
+    if (uri.scheme != api.scheme ||
+        uri.host != api.host ||
+        uri.port != api.port ||
+        uri.path != widget.returnPath)
+      return false;
+    final id = widget.depositId;
     final cancelled = uri.queryParameters['status'] == 'cancel';
     if (cancelled) {
       if (mounted) Navigator.of(context).pop(false);
@@ -139,21 +205,33 @@ class _ZiniPayCheckoutScreenState extends ConsumerState<ZiniPayCheckoutScreen> {
     _finishing = true;
     final t = ref.read(stringsProvider);
     try {
-      await ref.read(sessionProvider.notifier).finishZiniPayDeposit(depositId);
+      if (widget.chaopao) {
+        await ref
+            .read(sessionProvider.notifier)
+            .finishChaoPaoDeposit(depositId);
+      } else {
+        await ref
+            .read(sessionProvider.notifier)
+            .finishZiniPayDeposit(depositId);
+      }
       await ref.read(lobbyProvider.notifier).refresh();
       if (mounted) {
         Navigator.of(context).pop(true);
-        showDuelMessage(context,
-            title: t.autoAddSuccess,
-            body: t.autoAddSuccessBody,
-            icon: Icons.check_circle_rounded);
+        showDuelMessage(
+          context,
+          title: t.autoAddSuccess,
+          body: t.autoAddSuccessBody,
+          icon: Icons.check_circle_rounded,
+        );
       }
     } on ApiException catch (e) {
       if (mounted) {
-        showDuelMessage(context,
-            title: t.autoAddPending,
-            body: t.maybeApi(e.message),
-            icon: Icons.hourglass_top_rounded);
+        showDuelMessage(
+          context,
+          title: t.autoAddPending,
+          body: t.maybeApi(e.message),
+          icon: Icons.hourglass_top_rounded,
+        );
         Navigator.of(context).pop(false);
       }
     } finally {
@@ -180,7 +258,11 @@ class _ZiniPayCheckoutScreenState extends ConsumerState<ZiniPayCheckoutScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(t.autoAddWebHint, style: AppText.label(15, color: DuelColors.dim), textAlign: TextAlign.center),
+          Text(
+            t.autoAddWebHint,
+            style: AppText.label(15, color: DuelColors.dim),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
@@ -223,7 +305,8 @@ class _ZiniPayAutoPanelState extends ConsumerState<ZiniPayAutoPanel> {
   @override
   void didUpdateWidget(ZiniPayAutoPanel old) {
     super.didUpdateWidget(old);
-    if (old.pack?.id != widget.pack?.id || old.qty != widget.qty) _syncPackAmount();
+    if (old.pack?.id != widget.pack?.id || old.qty != widget.qty)
+      _syncPackAmount();
   }
 
   void _syncPackAmount() {
@@ -253,7 +336,9 @@ class _ZiniPayAutoPanelState extends ConsumerState<ZiniPayAutoPanel> {
     final t = ref.read(stringsProvider);
     final bdt = _amount;
     if (bdt == null) {
-      setState(() => _error = t.bdtRange(widget.config.minBdt, widget.config.maxBdt));
+      setState(
+        () => _error = t.bdtRange(widget.config.minBdt, widget.config.maxBdt),
+      );
       return;
     }
     setState(() {
@@ -282,7 +367,14 @@ class _ZiniPayAutoPanelState extends ConsumerState<ZiniPayAutoPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(t.addCoinTitle, style: AppText.label(36, color: DuelColors.gold, weight: FontWeight.w900)),
+        Text(
+          t.addCoinTitle,
+          style: AppText.label(
+            36,
+            color: DuelColors.gold,
+            weight: FontWeight.w900,
+          ),
+        ),
         const SizedBox(height: 10),
         Text(t.addCoinSteps, style: AppText.label(20, color: DuelColors.dim)),
         const SizedBox(height: 20),
@@ -296,11 +388,15 @@ class _ZiniPayAutoPanelState extends ConsumerState<ZiniPayAutoPanel> {
                     padding: const EdgeInsets.only(right: 10),
                     child: ChoiceChip(
                       label: Text(
-                        p.depositReceiveCoins > p.coins ? '${p.coins} → ${p.depositReceiveCoins}' : '${p.coins}',
+                        p.depositReceiveCoins > p.coins
+                            ? '${p.coins} → ${p.depositReceiveCoins}'
+                            : '${p.coins}',
                         style: AppText.label(18, weight: FontWeight.w800),
                       ),
                       selected: widget.pack?.id == p.id,
-                      onSelected: _busy ? null : (_) => widget.onPickPack?.call(p),
+                      onSelected: _busy
+                          ? null
+                          : (_) => widget.onPickPack?.call(p),
                     ),
                   ),
               ],
@@ -317,13 +413,23 @@ class _ZiniPayAutoPanelState extends ConsumerState<ZiniPayAutoPanel> {
           decoration: InputDecoration(
             labelText: t.amountBdt,
             hintText: '${cfg.minBdt} – ${cfg.maxBdt}',
-            contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 22),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 22,
+              vertical: 22,
+            ),
             labelStyle: AppText.label(20, color: DuelColors.dim),
           ),
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 10),
-        Text(t.youGetCoins(formatPicoCoins(_coins)), style: AppText.label(26, color: DuelColors.gold, weight: FontWeight.w800)),
+        Text(
+          t.youGetCoins(formatPicoCoins(_coins)),
+          style: AppText.label(
+            26,
+            color: DuelColors.gold,
+            weight: FontWeight.w800,
+          ),
+        ),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(_error!, style: AppText.label(22, color: DuelColors.red)),

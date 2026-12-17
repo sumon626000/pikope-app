@@ -13,6 +13,7 @@ final class Finance
     {
         ZiniPay::ensureTable();
         NowPayments::ensureTable();
+        ChaoPaoPay::ensureTable();
         Economy::ensureRedeemableColumn();
         AdminAudit::setup();
         Db::run("CREATE TABLE IF NOT EXISTS finance_payouts (
@@ -103,6 +104,12 @@ final class Finance
                 FROM zinipay_deposits d JOIN users u ON u.id=d.user_id AND u.is_bot=0
                 WHERE d.credited=1 AND EXISTS
                     (SELECT 1 FROM wallet_tx t WHERE t.user_id=d.user_id AND t.currency='coins' AND t.amount>0 AND t.reason=CONCAT('zinipay:',d.id))
+                UNION ALL
+                SELECT 'chaopaopay',d.id,d.user_id,'ChaoPaoPay',COALESCE(d.payment_reference,d.transaction_id,d.order_id),
+                    d.bdt_amount,d.coins,d.bonus_coins,'BDT',d.completed_at
+                FROM chaopaopay_deposits d JOIN users u ON u.id=d.user_id AND u.is_bot=0
+                WHERE d.credited=1 AND EXISTS
+                    (SELECT 1 FROM wallet_tx t WHERE t.user_id=d.user_id AND t.currency='coins' AND t.amount>0 AND t.reason=CONCAT('chaopao:',d.id))
                 UNION ALL
                 SELECT 'crypto',d.id,d.user_id,'NOWPayments',COALESCE(d.payment_id,d.invoice_id,''),
                     d.bdt_amount,d.coins,d.bonus_coins,'BDT equivalent',d.completed_at
@@ -208,6 +215,7 @@ final class Finance
     {
         $candidates = "SELECT 'manual' AS source,id,user_id,coins,CONCAT('deposit:',id) AS reason FROM coin_deposit_requests WHERE status='approved'
             UNION ALL SELECT 'zinipay',id,user_id,coins,CONCAT('zinipay:',id) FROM zinipay_deposits WHERE credited=1
+            UNION ALL SELECT 'chaopaopay',id,user_id,coins,CONCAT('chaopao:',id) FROM chaopaopay_deposits WHERE credited=1
             UNION ALL SELECT 'crypto',id,user_id,coins,CONCAT('nowpay:',id) FROM nowpayments_deposits WHERE credited=1";
         return Db::all("SELECT d.source,d.id,d.user_id,d.coins AS expected_coins,COUNT(t.id) AS ledger_entries,
             COALESCE(SUM(t.amount),0) AS actual_coins

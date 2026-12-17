@@ -13,6 +13,20 @@ final class Api
 
     public static function handle(): never
     {
+        if (Http::method() === 'GET' && Http::path() === '/deposit/chaopaopay/return') ChaoPaoPay::returnHtml();
+        if (Http::method() === 'POST' && Http::path() === '/webhooks/chaopaopay') {
+            try {
+                $raw = file_get_contents('php://input') ?: '';
+                if (strlen($raw)>65536) throw ApiError::badRequest('Callback too large.');
+                $body = json_decode($raw,true);
+                if (!is_array($body)) throw ApiError::badRequest('Invalid callback.');
+                Http::json(ChaoPaoPay::webhook($body));
+            } catch (ApiError $e) {
+                Http::json(['success'=>false,'error'=>$e->errorCode],$e->status);
+            } catch (\Throwable) {
+                Http::json(['success'=>false,'error'=>'verification_unavailable'],503);
+            }
+        }
         if (Http::method() === 'GET' && Http::path() === '/deposit/zinipay/return') {
             ZiniPay::returnHtml();
         }
@@ -120,6 +134,8 @@ final class Api
             }),
             $method === 'POST' && $path === '/deposit/request' => self::throttled('deposit', 15, 3600, self::depositRequest(...)),
             $method === 'POST' && $path === '/deposit/zinipay/start' => self::throttled('zini', 20, 3600, self::ziniPayStart(...)),
+            $method === 'POST' && $path === '/deposit/chaopaopay/start' => self::throttled('chaopao',20,3600,self::chaoPaoStart(...)),
+            $method === 'POST' && $path === '/deposit/chaopaopay/finish' => self::throttled('chaopao-check',40,3600,self::chaoPaoFinish(...)),
             $method === 'POST' && $path === '/deposit/zinipay/finish' => self::throttled('zini', 40, 3600, self::ziniPayFinish(...)),
             $method === 'POST' && $path === '/deposit/nowpayments/start' => self::throttled('nowpay', 20, 3600, self::nowPaymentsStart(...)),
             $method === 'POST' && $path === '/deposit/nowpayments/finish' => self::throttled('nowpay', 40, 3600, self::nowPaymentsFinish(...)),
@@ -623,6 +639,18 @@ final class Api
             }
             throw $e;
         }
+    }
+
+    private static function chaoPaoStart(): array
+    {
+        $body = Http::body();
+        return ChaoPaoPay::start((int)Auth::user()['id'],self::int($body,'bdt'),self::int($body,'methodCode'),
+            isset($body['packId']) ? (string)$body['packId'] : null,(int)($body['qty'] ?? 1));
+    }
+
+    private static function chaoPaoFinish(): array
+    {
+        return ChaoPaoPay::finish((int)Auth::user()['id'],self::int(Http::body(),'depositId'));
     }
 
     private static function ziniPayStart(): array

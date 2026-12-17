@@ -258,7 +258,7 @@ final class Push
 
     private static function walletReasonSkipped(string $reason): bool
     {
-        foreach (['deposit:', 'zinipay:', 'transfer_out', 'transfer_in', 'redeem_refund:', 'welcome', 'daily'] as $skip) {
+        foreach (['deposit:', 'zinipay:', 'chaopao:', 'transfer_out', 'transfer_in', 'redeem_refund:', 'welcome', 'daily'] as $skip) {
             if ($reason === $skip || str_starts_with($reason, $skip)) {
                 return true;
             }

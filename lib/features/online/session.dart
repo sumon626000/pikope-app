@@ -209,6 +209,30 @@ class SessionNotifier extends Notifier<SessionState> {
     return r;
   }
 
+  Future<Map<String, dynamic>> startChaoPaoDeposit(
+    int bdt,
+    int methodCode, {
+    String? packId,
+    int qty = 1,
+  }) async {
+    await ensureSignedIn();
+    return _api.post('/deposit/chaopaopay/start', {
+      'bdt': bdt,
+      'methodCode': methodCode,
+      'qty': qty,
+      if (packId != null) 'packId': packId,
+    });
+  }
+
+  Future<Map<String, dynamic>> finishChaoPaoDeposit(int depositId) async {
+    await ensureSignedIn();
+    final result = await _api.post('/deposit/chaopaopay/finish', {
+      'depositId': depositId,
+    });
+    _adopt(result['user'] as Map<String, dynamic>);
+    return result;
+  }
+
   Future<Map<String, dynamic>> startNowPaymentsDeposit(
     int bdt, {
     String? packId,
