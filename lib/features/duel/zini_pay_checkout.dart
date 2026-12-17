@@ -6,6 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/app_theme.dart';
+import '../../core/design/design_colors.dart';
+import '../../core/design/pool_city.dart';
 import '../../core/duel_ui.dart';
 import '../../core/env.dart';
 import '../../core/widgets.dart';
@@ -63,28 +65,49 @@ Future<void> openZiniPayDeposit(
     final chaopao = config.chaoPaoEnabled;
     int? method;
     if (chaopao) {
-      method = await showDialog<int>(
-        context: context,
-        builder: (ctx) => SimpleDialog(
-          title: Text(t.choosePaymentMethod),
-          children: [
-            for (final entry in const {
-              101: 'bKash',
-              102: 'Nagad',
-              103: 'Rocket',
-            }.entries)
-              SimpleDialogOption(
-                onPressed: () => Navigator.of(ctx).pop(entry.key),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(entry.value),
-                ),
+      method = await showDuelDialog<int>(
+        context,
+        builder: (ctx) => PcDialog(
+          title: t.choosePaymentMethod,
+          width: 760,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                t.chooseLocalPaymentBody,
+                textAlign: TextAlign.center,
+                style: pcText(28, color: DesignColors.pcTextDim)
+                    .copyWith(height: 1.3),
               ),
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
-            ),
-          ],
+              const SizedBox(height: 28),
+              for (final option in const [
+                (101, 'bKash', Icons.account_balance_wallet_rounded),
+                (102, 'Nagad', Icons.payments_rounded),
+                (103, 'Rocket', Icons.rocket_launch_rounded),
+              ]) ...[
+                PcButton(
+                  label: option.$2,
+                  style: option.$1 == 101
+                      ? PcButtonStyle.gold
+                      : PcButtonStyle.blue,
+                  icon: option.$3,
+                  width: 600,
+                  height: 82,
+                  fontSize: 32,
+                  onPressed: () => Navigator.of(ctx).pop(option.$1),
+                ),
+                const SizedBox(height: 14),
+              ],
+              PcButton(
+                label: MaterialLocalizations.of(ctx).cancelButtonLabel,
+                style: PcButtonStyle.gray,
+                width: 600,
+                height: 72,
+                fontSize: 28,
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ],
+          ),
         ),
       );
       if (method == null || !context.mounted) return;
