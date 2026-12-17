@@ -146,7 +146,10 @@ final class ChaoPaoPay
         $parts = parse_url($url);
         $host = strtolower((string) ($parts['host'] ?? ''));
         // This exact external host was returned by the merchant-authenticated status API.
-        $trusted = $host==='pay.fstqbs4qvv.com';
+        // The provider currently uses either its documented gateway host or the
+        // merchant-authenticated cashier host. Keep these exact external hosts
+        // allowlisted; never accept an arbitrary URL returned by the gateway.
+        $trusted = in_array($host, ['gateway.chaopaopay.dev','pay.fstqbs4qvv.com'], true);
         foreach (['chaopaopay.com','chaopaopay.dev','chaopaopay.site'] as $domain) {
             if ($host===$domain || str_ends_with($host,'.'.$domain)) $trusted=true;
         }
