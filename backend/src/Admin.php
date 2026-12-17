@@ -2055,7 +2055,12 @@ CSS;
                     '<input type="hidden" name="id" value="',(int)$r['id'],'"><button class="danger">Cancel unsent payout / refund</button></form>';
                 if ($r['gatewayPayout']['state']==='queued') echo '<form method="post" action="',self::e($base),'/admin/redeem/payout-send">',self::csrfField($csrf),
                     '<input type="hidden" name="id" value="',(int)$r['id'],'"><button>Send queued payout</button></form>';
-                if ($r['gatewayPayout']['error_code']) echo '<p class="hint">',self::e($r['gatewayPayout']['error_code']),'</p>';
+                if ($r['gatewayPayout']['error_code']) echo '<p class="hint">',self::e(match($r['gatewayPayout']['error_code']) {
+                    'gateway_balance_low'=>'Merchant balance is too low. Add balance, then send this queued payout.',
+                    'gateway_check_failed'=>'Merchant balance could not be checked. This queued payout has not been sent.',
+                    'verification_required'=>'The gateway result is uncertain. Check status; do not send another payment.',
+                    default=>'This payout needs admin review.',
+                }),'</p>';
             } elseif ($r['status'] === 'approved') {
                 echo '<details class="redeem-review"><summary>Mark paid</summary><form class="redeem-action-form" method="post" action="', self::e($base), '/admin/redeem/paid">', self::csrfField($csrf),
                     '<input type="hidden" name="id" value="', (int) $r['id'], '">',
