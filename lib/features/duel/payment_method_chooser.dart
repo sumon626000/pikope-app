@@ -21,6 +21,12 @@ Future<ShopPayMethod?> showShopPaymentMethodChooser(
   if (!localAvailable && !cryptoAvailable) {
     return Future<ShopPayMethod?>.value(null);
   }
+  // Skip the extra confirmation when there is only one payment route.
+  if (localAvailable != cryptoAvailable) {
+    return Future<ShopPayMethod?>.value(
+      localAvailable ? ShopPayMethod.localMfs : ShopPayMethod.crypto,
+    );
+  }
   return showDuelDialog<ShopPayMethod>(
     context,
     barrierColor: DesignAuth.overlayScrim,
