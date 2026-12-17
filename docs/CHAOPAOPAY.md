@@ -35,3 +35,9 @@ Validation: `backend/tests/chaopaopay_integration.php` uses only local
 separate local database. Live authentication check uses the read-only merchant
 balance endpoint and does not create a payment or move funds. A real completed
 payment and callback still require payment through the provider's checkout.
+
+Checkout URLs require HTTPS, matching order/currency/amount and a transaction ID.
+The exact external checkout host `pay.fstqbs4qvv.com` is also allowed: it was
+observed in the authenticated status response for an existing merchant order.
+Other external domains, user-info and nonstandard ports remain rejected.
+Run `php backend/tests/chaopaopay_checkout_test.php` for isolated URL validation checks.

@@ -108,24 +108,36 @@ final class ChaoPaoPay
                 'callback_url'=>$base.'/webhooks/chaopaopay',
                 'return_url'=>$base.'/deposit/chaopaopay/return?deposit='.$id,
             ]);
-            $url = (string) ($data['payment_url'] ?? '');
+            $url = self::validateCheckout($data,$order,$bdt);
             $transaction = (string) ($data['transaction_id'] ?? '');
-            $host = strtolower((string) parse_url($url,PHP_URL_HOST));
-            $trusted = false;
-            foreach (['chaopaopay.com','chaopaopay.dev','chaopaopay.site'] as $domain) {
-                if ($host===$domain || str_ends_with($host,'.'.$domain)) $trusted=true;
-            }
-            if (!$trusted || parse_url($url,PHP_URL_SCHEME)!=='https' || $transaction===''
-                || ($data['trx_id'] ?? '')!==$order || ($data['currency'] ?? '')!=='BDT'
-                || self::money($data['amount'] ?? null)!==$bdt*100) {
-                throw ApiError::conflict('Payment gateway returned an invalid checkout.', 'chaopao_checkout');
-            }
             Db::run("UPDATE chaopaopay_deposits SET transaction_id=?,payment_url=?,status=IF(credited=1,status,'pending') WHERE id=? AND (transaction_id IS NULL OR transaction_id=?)",[$transaction,$url,$id,$transaction]);
         } catch (\Throwable $e) {
             Db::run("UPDATE chaopaopay_deposits SET status='create_error' WHERE id=? AND credited=0",[$id]);
             throw $e;
         }
         return ['deposit'=>['id'=>$id],'paymentUrl'=>$url,'returnPath'=>'/deposit/chaopaopay/return'];
+    }
+
+    /** Validate merchant-authenticated checkout data before redirecting a player. */
+    public static function validateCheckout(array $data, string $order, int $bdt): string
+    {
+        $url = is_string($data['payment_url'] ?? null) ? $data['payment_url'] : '';
+        $parts = parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        // This exact external host was returned by the merchant-authenticated status API.
+        $trusted = $host==='pay.fstqbs4qvv.com';
+        foreach (['chaopaopay.com','chaopaopay.dev','chaopaopay.site'] as $domain) {
+            if ($host===$domain || str_ends_with($host,'.'.$domain)) $trusted=true;
+        }
+        if (!$trusted || ($parts['scheme'] ?? '')!=='https'
+            || isset($parts['user']) || isset($parts['pass'])
+            || (isset($parts['port']) && $parts['port']!==443)
+            || !is_string($data['transaction_id'] ?? null) || $data['transaction_id']===''
+            || ($data['trx_id'] ?? '')!==$order || ($data['currency'] ?? '')!=='BDT'
+            || self::money($data['amount'] ?? null)!==$bdt*100) {
+            throw ApiError::conflict('Payment gateway returned an invalid checkout.', 'chaopao_checkout');
+        }
+        return $url;
     }
 
     /** Integer cents; rejects partial, negative, missing and malformed values. */
