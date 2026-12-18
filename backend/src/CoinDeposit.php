@@ -19,6 +19,7 @@ final class CoinDeposit
     ];
 
     public const PROVIDERS = ['bkash' => 'bKash', 'nagad' => 'Nagad', 'rocket' => 'Rocket'];
+    public const ACTIVE_PROVIDERS = ['bkash' => 'bKash', 'nagad' => 'Nagad'];
 
     /** @var array<string,mixed>|null */
     private static ?array $config = null;
@@ -50,7 +51,7 @@ final class CoinDeposit
     {
         $c = self::config();
         $agents = [];
-        foreach (self::PROVIDERS as $id => $label) {
+        foreach (self::ACTIVE_PROVIDERS as $id => $label) {
             $key = $id . 'Number';
             $num = trim((string) ($c[$key] ?? ''));
             if ($num !== '') {
@@ -70,7 +71,7 @@ final class CoinDeposit
             'manualEnabled' => (bool) $c['enabled'],
             'autoEnabled' => class_exists(ZiniPay::class) && ZiniPay::publicEnabled(),
             'chaoPaoEnabled' => Payme::active() || ChaoPaoPay::enabled(),
-            'localPaymentMethods' => Payme::active() ? [101,102] : [101,102,103],
+            'localPaymentMethods' => [101,102],
             'activeDepositGateway' => Payme::active() ? 'payme' : (ChaoPaoPay::enabled() ? 'chaopaopay' : 'none'),
             'cryptoEnabled' => class_exists(NowPayments::class) && NowPayments::publicEnabled(),
             'minBdt' => (int) $c['minBdt'],
@@ -146,7 +147,7 @@ final class CoinDeposit
             throw ApiError::badRequest('Payment numbers are not set yet. Contact support.', 'deposit_no_agent');
         }
         $provider = strtolower(trim($provider));
-        if (!isset(self::PROVIDERS[$provider])) {
+        if (!isset(self::ACTIVE_PROVIDERS[$provider])) {
             throw ApiError::badRequest('Choose bKash or Nagad.', 'bad_provider');
         }
         $agentKey = $provider . 'Number';

@@ -53,7 +53,11 @@ final class ChaoPaoPayout
         if (empty(Redeem::config()['autoPayoutEnabled']) || !ChaoPaoPay::payoutConfigured()) return;
         $pending=self::metadata($id);
         if (!$pending || $pending['state']!=='queued') return;
-        $request=Db::one('SELECT bdt_amount FROM redeem_requests WHERE id=?',[$id]);
+        $request=Db::one('SELECT bdt_amount,wallet_provider FROM redeem_requests WHERE id=?',[$id]);
+        if ($request && !isset(Redeem::ACTIVE_PROVIDERS[$request['wallet_provider']])) {
+            Db::run("UPDATE chaopaopay_payouts SET error_code='wallet_disabled',checked_at=NOW() WHERE redeem_id=? AND state='queued'",[$id]);
+            return;
+        }
         try {
             $balance=$transport ? $transport('balance',[]) : ChaoPaoPay::payoutBalance();
             if (($balance['can_payout']??false)!==true || ChaoPaoPay::money($balance['available_balance']??null)<(int)$request['bdt_amount']*100) {

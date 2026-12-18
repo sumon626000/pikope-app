@@ -2038,7 +2038,7 @@ CSS;
         unset($redeemRow);
         $c = Redeem::config();
         self::begin('Redeem requests', 'redeems');
-        self::pageLead('Cash out to bKash / Nagad / Rocket. Coins are held on submit; reject refunds the player.');
+        self::pageLead('Cash out to bKash / Nagad. Rocket is currently disabled. Coins are held on submit; reject refunds the player.');
         echo '<div class="filters">',
             '<a class="', $status === 'pending' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=pending">Pending</a>',
             '<a class="', $status === 'processing' ? 'on' : '', '" href="', self::e($base), '/admin/redeems?status=processing">Gateway processing</a>',
@@ -2080,6 +2080,7 @@ CSS;
                     '<input type="hidden" name="id" value="',(int)$r['id'],'"><button>Send queued payout</button></form>';
                 if ($r['gatewayPayout']['error_code']) echo '<p class="hint">',self::e(match($r['gatewayPayout']['error_code']) {
                     'gateway_balance_low'=>'Merchant balance is too low. Add balance, then send this queued payout.',
+                    'wallet_disabled'=>'Rocket is currently disabled. Cancel this unsent payout to refund the player.',
                     'gateway_check_failed'=>'Merchant balance could not be checked. This queued payout has not been sent.',
                     'verification_required'=>'The gateway result is uncertain. Check status; do not send another payment.',
                     default=>'This payout needs admin review.',
@@ -2195,7 +2196,7 @@ CSS;
             'maxPendingPerUser' => (int) ($_POST['maxPendingPerUser'] ?? 3),
             'bkashNumber' => trim((string) ($_POST['bkashNumber'] ?? '')),
             'nagadNumber' => trim((string) ($_POST['nagadNumber'] ?? '')),
-            'rocketNumber' => trim((string) ($_POST['rocketNumber'] ?? '')),
+            'rocketNumber' => CoinDeposit::config()['rocketNumber'],
             'paymentType' => (string) ($_POST['paymentType'] ?? 'personal'),
         ]);
         self::back('/admin/deposits', 'Coin add settings saved.');
@@ -2225,7 +2226,7 @@ CSS;
         $base=self::base();
         ChaoPaoPay::ensureTable();
         self::begin('ChaoPaoPay','chaopaopay');
-        self::pageLead('Automatic bKash / Nagad / Rocket deposits. API credentials stay on the server.');
+        self::pageLead('Automatic bKash / Nagad deposits. Rocket is currently disabled. API credentials stay on the server.');
         echo '<p><a href="',self::e($base),'/admin/payme">Select active deposit gateway / configure Payme</a></p>';
         echo '<style>.credential-label{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}',
             '.credential-title{grid-column:1;grid-row:1}.credential-label input{grid-column:1/-1;grid-row:2}',
@@ -2272,7 +2273,7 @@ CSS;
         self::pageLead('Choose the gateway for new BDT deposits. Existing orders keep their original gateway.');
         echo '<section class="section"><div class="card"><form method="post" action="',self::e($base),'/admin/payme/save">',self::csrfField($csrf),
             '<label>Active deposit gateway<select name="gateway">';
-        foreach(['none'=>'Disabled','chaopaopay'=>'ChaoPaoPay — bKash / Nagad / Rocket','payme'=>'Payme — bKash / Nagad'] as $k=>$label)echo '<option value="',$k,'"',$active===$k?' selected':'','>',self::e($label),'</option>';
+        foreach(['none'=>'Disabled','chaopaopay'=>'ChaoPaoPay — bKash / Nagad','payme'=>'Payme — bKash / Nagad'] as $k=>$label)echo '<option value="',$k,'"',$active===$k?' selected':'','>',self::e($label),'</option>';
         echo '</select></label><div class="grid"><label>Payme merchant number<input name="merchantCode" maxlength="100" value="',self::e($c['merchantCode']),'"></label>',
             '<label>Payme secret <span class="pill ', $c['secretKey']!==''?'good':'bad','">',$c['secretKey']!==''?'Saved':'Not configured','</span><input type="password" name="secretKey" autocomplete="new-password" maxlength="200" placeholder="Leave blank to keep saved secret"></label>';
         foreach(['bkashType'=>'bKash channel','nagadType'=>'Nagad channel'] as $key=>$label){
@@ -2376,7 +2377,7 @@ CSS;
             error_log('[admin/nowpayments] ' . $e->getMessage());
         }
         self::begin('NOWPayments (crypto)', 'nowpayments');
-        self::pageLead('Crypto is <b>OFF</b> for now — shop shows only bKash/Nagad/Rocket. Enable the switch below when you want USD crypto back. 1 Piko coin = 1 BDT.');
+        self::pageLead('Crypto is <b>OFF</b> for now — shop shows only bKash/Nagad. Enable the switch below when you want USD crypto back. 1 Piko coin = 1 BDT.');
         echo '<section class="section"><h2>Status</h2><div class="stats">';
         echo '<div class="stat"><b>', $ready ? 'ON' : 'OFF', '</b><span>Crypto in app</span></div>';
         echo '<div class="stat"><b>', self::e(NowPayments::maskedApiKey()), '</b><span>API key</span></div>';
@@ -2576,7 +2577,6 @@ CSS;
             '<div class="grid">',
             '<label>bKash number<input name="bkashNumber" value="', self::e($c['bkashNumber']), '" placeholder="01XXXXXXXXX"></label>',
             '<label>Nagad number<input name="nagadNumber" value="', self::e($c['nagadNumber']), '" placeholder="01XXXXXXXXX"></label>',
-            '<label>Rocket number (optional)<input name="rocketNumber" value="', self::e($c['rocketNumber']), '"></label>',
             '<label>Min BDT<input type="number" name="minBdt" value="', self::e($c['minBdt']), '"></label>',
             '<label>Max BDT<input type="number" name="maxBdt" value="', self::e($c['maxBdt']), '"></label>',
             '<label>Coin per 1 BDT<input type="number" name="coinPerBdt" value="', self::e($c['coinPerBdt']), '"></label>',

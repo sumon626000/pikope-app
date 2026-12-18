@@ -106,9 +106,10 @@ final class ChaoPaoPay
 
     public static function start(int $userId, int $bdt, int $method, ?string $packId, int $qty): array
     {
+        if (!in_array($method,[101,102],true)) throw ApiError::badRequest('Choose bKash or Nagad. Rocket is currently disabled.');
         if (Payme::active()) return Payme::start($userId,$bdt,$method,$packId,$qty);
         if (!self::enabled()) throw ApiError::badRequest('Online payment is not available.', 'chaopao_disabled');
-        if (!isset(self::CHANNELS[$method])) throw ApiError::badRequest('Choose bKash, Nagad or Rocket.');
+        if (!isset(self::CHANNELS[$method])) throw ApiError::badRequest('Choose bKash or Nagad.');
         $dep = CoinDeposit::config();
         if ($bdt<(int)$dep['minBdt'] || $bdt>(int)$dep['maxBdt']) throw ApiError::badRequest('Payment amount is outside the allowed limits.', 'bad_amount');
         $user = Db::one('SELECT id,display_name,phone FROM users WHERE id=? AND is_guest=0 AND is_bot=0 AND banned=0',[$userId]);

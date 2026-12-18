@@ -18,6 +18,7 @@ final class Redeem
     ];
 
     public const PROVIDERS = ['bkash' => 'bKash', 'nagad' => 'Nagad', 'rocket' => 'Rocket'];
+    public const ACTIVE_PROVIDERS = ['bkash' => 'bKash', 'nagad' => 'Nagad'];
 
     /** @var array<string,mixed>|null */
     private static ?array $config = null;
@@ -62,8 +63,8 @@ final class Redeem
             'autoPayoutLimit' => (int)$c['autoPayoutLimit'],
             'providers' => array_map(
                 static fn (string $id, string $label): array => ['id' => $id, 'label' => $label],
-                array_keys(self::PROVIDERS),
-                array_values(self::PROVIDERS)
+                array_keys(self::ACTIVE_PROVIDERS),
+                array_values(self::ACTIVE_PROVIDERS)
             ),
         ];
     }
@@ -76,8 +77,8 @@ final class Redeem
             throw ApiError::badRequest('Redeem is turned off right now.', 'redeem_disabled');
         }
         $provider = strtolower(trim($provider));
-        if (!isset(self::PROVIDERS[$provider])) {
-            throw ApiError::badRequest('Choose bKash, Nagad or Rocket.', 'bad_wallet');
+        if (!isset(self::ACTIVE_PROVIDERS[$provider])) {
+            throw ApiError::badRequest('Choose bKash or Nagad. Rocket is currently disabled.', 'bad_wallet');
         }
         $wallet = self::normalizeWallet($walletNumber);
         if ($requestKey!=='' && !preg_match('/^[a-zA-Z0-9_-]{12,80}$/D',$requestKey)) throw ApiError::badRequest('Invalid redeem request key.');
@@ -161,6 +162,7 @@ final class Redeem
             if ($r === null || $r['status'] !== 'pending') {
                 throw ApiError::badRequest('Request not found or already reviewed.', 'bad_redeem');
             }
+            if (!isset(self::ACTIVE_PROVIDERS[$r['wallet_provider']])) throw ApiError::badRequest('Rocket is disabled. Reject this pending request to refund the player.');
             Db::run(
                 'UPDATE redeem_requests SET status = \'approved\', admin_note = ?, reviewed_at = NOW() WHERE id = ?',
                 [trim($note) === '' ? null : trim($note), $id]

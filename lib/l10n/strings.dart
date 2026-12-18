@@ -280,16 +280,16 @@ class AppStrings {
       _t('Payment is not available right now.', 'পেমেন্ট এখন চালু নেই।');
   String get choosePaymentMethod => _t('CHOOSE PAYMENT', 'পেমেন্ট বেছে নিন');
   String get choosePaymentBody => _t(
-    'Pay with bKash / Nagad / Rocket or USD crypto.',
-    'বিকাশ / নগদ / রকেট অথবা USD ক্রিপ্টো দিয়ে পেমেন্ট করুন।',
+    'Pay with bKash / Nagad or USD crypto.',
+    'বিকাশ / নগদ অথবা USD ক্রিপ্টো দিয়ে পেমেন্ট করুন।',
   );
   String get chooseLocalPaymentBody => _t(
-    'Pay with bKash / Nagad / Rocket.',
-    'বিকাশ / নগদ / রকেট দিয়ে পেমেন্ট করুন।',
+    'Pay with bKash / Nagad.',
+    'বিকাশ / নগদ দিয়ে পেমেন্ট করুন।',
   );
   String get bdtCoinParityNotice =>
       _t('Notice: 1 Piko coin = 1 BDT', 'নোটিশ: ১ পিকো কয়েন = ১ টাকা');
-  String get payLocalMfs => _t('bKash / Nagad / Rocket', 'বিকাশ / নগদ / রকেট');
+  String get payLocalMfs => _t('bKash / Nagad', 'বিকাশ / নগদ');
   String get payLocalMfsNotice =>
       _t('Pay in BDT · 1 coin = 1 ৳', 'টাকায় পে · ১ কয়েন = ১ ৳');
   String get payCrypto => _t('CRYPTO', 'ক্রিপ্টো');
