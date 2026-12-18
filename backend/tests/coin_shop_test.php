@@ -26,7 +26,7 @@ function depositCoinsForPack(array $pack, int $coinPerBdt = 1): int
     return $base + intdiv($base * $discount, 100);
 }
 
-$tiers = [
+$defaults = [
     100 => [5, 105],
     200 => [10, 220],
     300 => [15, 345],
@@ -36,9 +36,8 @@ $tiers = [
     10000 => [30, 13000],
 ];
 
-foreach ($tiers as $coins => [$pct, $receive]) {
+foreach ($defaults as $coins => [$pct, $receive]) {
     $pack = ['id' => "pack$coins", 'coins' => $coins, 'discountPercent' => $pct, 'priceCoins' => $coins];
-    check(CoinShop::standardBonusPercent($coins) === $pct, "tier $coins → $pct%");
     check(CoinShop::effectiveBonusPercent($pack) === $pct, "effectiveBonusPercent pack $coins");
     check(CoinShop::receiveCoins($pack) === $receive, "receiveCoins $coins → $receive");
     check(depositCoinsForPack($pack) === $receive, "deposit credit $coins @ 1:1 BDT → $receive");
@@ -49,8 +48,11 @@ $free = ['id' => 'free', 'coins' => 50, 'discountPercent' => 0, 'priceCoins' => 
 check(CoinShop::receiveCoinsForCoinPurchase($free) === CoinShop::receiveCoins($free), 'free pack uses receiveCoins');
 
 $custom = ['id' => 'custom', 'coins' => 77, 'discountPercent' => 12, 'priceCoins' => 77];
-check(CoinShop::standardBonusPercent(77) === 0, 'non-standard size has no tier');
-check(CoinShop::effectiveBonusPercent($custom) === 12, 'non-standard uses pack discountPercent');
+check(CoinShop::effectiveBonusPercent($custom) === 12, 'custom pack uses its configured discountPercent');
 check(CoinShop::receiveCoins($custom) === 77 + intdiv(77 * 12, 100), 'custom pack bonus from discountPercent');
+
+$edited500 = ['id' => 'pack500', 'coins' => 500, 'discountPercent' => 10, 'priceCoins' => 500];
+check(CoinShop::effectiveBonusPercent($edited500) === 10, 'admin-edited 500 pack keeps 10%');
+check(CoinShop::receiveCoins($edited500) === 550, 'edited 500 pack credits 550 coins');
 
 echo "OK - $passed coin shop checks passed\n";

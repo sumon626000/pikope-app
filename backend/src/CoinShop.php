@@ -34,23 +34,8 @@ final class CoinShop
         if (!is_array($merged['packs'] ?? null)) {
             $merged['packs'] = self::DEFAULTS['packs'];
         }
-        self::$config = self::applyTierBonuses(self::normalize($merged));
+        self::$config = self::normalize($merged);
         return self::$config;
-    }
-
-    /** @param array{globalDiscountPercent:int,packs:list<array<string,mixed>>} $c */
-    private static function applyTierBonuses(array $c): array
-    {
-        $out = [];
-        foreach ($c['packs'] as $p) {
-            $tier = self::standardBonusPercent((int) ($p['coins'] ?? 0));
-            if ($tier > 0) {
-                $p['discountPercent'] = $tier;
-            }
-            $out[] = $p;
-        }
-        $c['packs'] = $out;
-        return $c;
     }
 
     /** @param array<string,mixed> $raw */
@@ -59,21 +44,6 @@ final class CoinShop
         $clean = self::normalize($raw);
         Db::run("INSERT INTO settings (k, v) VALUES ('coin_shop', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [json_encode($clean)]);
         self::$config = null;
-    }
-
-    /** Bonus % by standard BDT pack size (badge + deposit credit). */
-    public static function standardBonusPercent(int $coins): int
-    {
-        return match (true) {
-            $coins >= 10000 => 30,
-            $coins >= 5000 => 20,
-            $coins >= 1000 => 20,
-            $coins >= 500 => 20,
-            $coins >= 300 => 15,
-            $coins >= 200 => 10,
-            $coins >= 100 => 5,
-            default => 0,
-        };
     }
 
     /** Coins credited on BDT deposit / free claim (base + bonus %, e.g. 100 @ 5% → 105). */
@@ -99,12 +69,7 @@ final class CoinShop
     /** @param array<string,mixed> $pack */
     public static function effectiveBonusPercent(array $pack): int
     {
-        $coins = (int) ($pack['coins'] ?? 0);
-        $tier = self::standardBonusPercent($coins);
-        if ($tier > 0) {
-            return $tier;
-        }
-        return (int) ($pack['discountPercent'] ?? 0);
+        return max(0, min(100, (int) ($pack['discountPercent'] ?? 0)));
     }
 
     /** @return list<array<string,mixed>> */
