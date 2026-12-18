@@ -29,7 +29,7 @@ final class Admin
             http_response_code(401);
             exit('Sign in required');
         }
-        if (!AdminAuth::isOwner() && ($path === '/admin/account' || str_starts_with($path, '/admin/finance/partner'))) {
+        if (!AdminAuth::isOwner() && ($path === '/admin/account' || $path === '/admin/players/reset-balances' || str_starts_with($path, '/admin/finance/partner'))) {
             throw new ApiError(403, 'forbidden', 'Only the owner can manage admin credentials.');
         }
         $csrf = AdminAuth::csrfToken();
@@ -84,6 +84,8 @@ final class Admin
                     self::saveReferral();
                 case '/admin/adjust':
                     self::adjust();
+                case '/admin/players/reset-balances':
+                    self::resetAllPlayerBalances();
                 case '/admin/redeemable/add':
                     self::addRedeemableCoins();
                 case '/admin/player/save':
@@ -464,6 +466,42 @@ final class Admin
             self::fail($e->getMessage(), $back);
         }
         self::back($back, 'Wallet balance updated.');
+    }
+
+    /** Reset every player and demo-bot wallet through the normal audited ledger. */
+    private static function resetAllPlayerBalances(): never
+    {
+        if (trim((string) ($_POST['confirm'] ?? '')) !== 'RESET ALL BALANCES') {
+            self::fail('Type RESET ALL BALANCES exactly to confirm.', '/admin/players');
+        }
+        Economy::ensureRedeemableColumn();
+        try {
+            $changed = Db::transaction(static function (): int {
+                $users = Db::all('SELECT id, coins, redeemable_coins, gems FROM users ORDER BY id FOR UPDATE');
+                $count = 0;
+                foreach ($users as $user) {
+                    $id = (int) $user['id'];
+                    $coins = (int) $user['coins'];
+                    $redeemable = (int) $user['redeemable_coins'];
+                    $gems = (int) $user['gems'];
+                    if ($coins > 0) {
+                        Economy::move($id, -$coins, 'admin:reset-balances');
+                    } elseif ($redeemable > 0) {
+                        Db::run('UPDATE users SET redeemable_coins = 0 WHERE id = ?', [$id]);
+                    }
+                    if ($gems > 0) {
+                        Economy::move($id, -$gems, 'admin:reset-balances', null, 'gems');
+                    }
+                    if ($coins > 0 || $redeemable > 0 || $gems > 0) {
+                        $count++;
+                    }
+                }
+                return $count;
+            });
+        } catch (ApiError $e) {
+            self::fail($e->getMessage(), '/admin/players');
+        }
+        self::back('/admin/players', 'All player and demo-bot balances were reset to zero. Wallet history and pending redeem requests were preserved. ' . $changed . ' account(s) changed.');
     }
 
     private static function savePlayer(): never
@@ -1328,8 +1366,16 @@ CSS;
             '<label>Player ID (6 digits)<input name="gameId" maxlength="6" inputmode="numeric" pattern="[0-9]*" value="', self::e($gameId), '" placeholder="e.g. 482910"></label>',
             '<label>Search name, mobile or account ID<input name="q" value="', self::e($q), '" placeholder="Name or +880…"></label>',
             '<button>Search</button></form>',
-            '<p class="hint" style="margin:10px 0 0">Player ID finds one account exactly. Leave it empty to search by name or phone.</p></div>',
-            '<section class="section"><h2>Results</h2><p class="muted">', self::e($total), ' player(s).</p>',
+            '<p class="hint" style="margin:10px 0 0">Player ID finds one account exactly. Leave it empty to search by name or phone.</p></div>';
+        if (AdminAuth::isOwner()) {
+            echo
+            '<section class="section"><div class="card"><h2>Reset all balances</h2>',
+            '<p>This sets main Pico coins, redeemable coins and gems to zero for every player and demo bot. Accounts, deposits, wallet history, and pending or approved redeem requests stay in place. Each balance change is recorded in the wallet ledger.</p>',
+            '<form class="row" method="post" action="', self::e(self::base()), '/admin/players/reset-balances">', self::csrfField($csrf),
+            '<label>Type RESET ALL BALANCES to confirm<input name="confirm" autocomplete="off" required></label>',
+            '<button class="danger">Reset all balances</button></form></div></section>';
+        }
+        echo '<section class="section"><h2>Results</h2><p class="muted">', self::e($total), ' player(s).</p>',
             self::tableScrollOpen(),
             '<table><tr><th>Account ID<th>Player ID<th>Name<th>Mobile<th>Coins<th>Gems<th>Wins / games<th>Joined<th></tr>';
         foreach ($rows as $u) {

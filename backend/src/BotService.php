@@ -21,7 +21,8 @@ final class BotService
 
     public static function enabled(): bool
     {
-        return Config::get('BOT_FILL', '1') === '1';
+        return Config::get('BOT_FILL', '0') === '1'
+            && Config::get('BOT_ACCOUNTS_CREATE', '0') === '1';
     }
 
     public static function fillSeconds(): int
@@ -32,6 +33,9 @@ final class BotService
     /** Creates any missing bot accounts. */
     public static function ensure(): void
     {
+        if (!self::enabled()) {
+            return;
+        }
         $have = array_column(Db::all('SELECT display_name FROM users WHERE is_bot = 1'), 'display_name');
         foreach (self::NAMES as $i => $name) {
             if (in_array($name, $have, true)) {

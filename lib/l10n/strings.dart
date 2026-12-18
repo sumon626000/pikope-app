@@ -101,8 +101,8 @@ class AppStrings {
   String get phoneEmpty =>
       _t('Enter your mobile number.', 'মোবাইল নম্বর লিখুন।');
   String get phoneInvalid => _t(
-    'Use a valid Bangladesh number (10 digits after +880).',
-    '+880 এর পর ১০ ডিজিটের সঠিক নম্বর দিন।',
+    'Use a valid Bangladesh number (10 digits after +880, or local 01XXXXXXXXX).',
+    '+880-এর পর ১০ ডিজিট অথবা 01XXXXXXXXX নম্বর দিন।',
   );
 
   // —— Loading ——

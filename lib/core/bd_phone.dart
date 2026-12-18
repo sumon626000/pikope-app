@@ -38,12 +38,20 @@ abstract final class PhoneInput {
     final d = digitsOnly(national);
     if (d.isEmpty) return false;
     if (country.iso == 'BD') {
-      return RegExp(r'^1[3-9]\d{8}$').hasMatch(d);
+      // Let people enter the familiar local form (01XXXXXXXXX) even though
+      // the field already displays the +880 country prefix.
+      final local = d.length == 11 && d.startsWith('0') ? d.substring(1) : d;
+      return RegExp(r'^1[3-9]\d{8}$').hasMatch(local);
     }
-    return d.length >= country.nationalMinLength && d.length <= country.nationalMaxLength;
+    return d.length >= country.nationalMinLength &&
+        d.length <= country.nationalMaxLength;
   }
 
-  static String? validationMessage(String national, PhoneCountry country, [AppStrings? l10n]) {
+  static String? validationMessage(
+    String national,
+    PhoneCountry country, [
+    AppStrings? l10n,
+  ]) {
     final s = l10n ?? AppStrings.en;
     if (digitsOnly(national).isEmpty) return s.phoneEmpty;
     if (!validNational(national, country)) return s.phoneInvalid;
