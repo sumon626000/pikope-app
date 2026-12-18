@@ -298,7 +298,6 @@ final class Admin
     {
         $c = Economy::config();
         $c['rakePercent'] = (int) ($_POST['rakePercent'] ?? $c['rakePercent']);
-        $c['winPayoutPercent'] = (int) ($_POST['winPayoutPercent'] ?? $c['winPayoutPercent'] ?? 200);
         $c['startCoins'] = (int) ($_POST['startCoins'] ?? $c['startCoins']);
         $c['referralPercent'] = (int) ($c['referralPercent'] ?? 0);
         $c['billiardStakes'] = self::fixedIntListFromPost('billiardStakes', 8);
@@ -2774,13 +2773,12 @@ CSS;
         );
         echo '<form method="post" action="', self::e($base), '/admin/economy">', self::csrfField($csrf),
             '<div class="card"><h2 style="margin:0 0 12px">General</h2><div class="grid">',
-            '<label>House fee (% of internal stake)<input type="number" name="rakePercent" min="0" max="50" required value="', self::e($c['rakePercent']), '"></label>',
-            '<label>Win payout % <span class="muted">(1v1: stake 100 → win ', self::e(Economy::winnerPrize(100, 2)), ' at current setting)</span>',
-            '<input type="number" name="winPayoutPercent" min="50" max="300" required value="', self::e($c['winPayoutPercent'] ?? 200), '"></label>',
+            '<label>House fee (% of total match pot)<input type="number" name="rakePercent" min="0" max="50" required value="', self::e($c['rakePercent']), '"></label>',
+            '<p class="hint">Current 1v1 example: total entry 100 per player → winner gets ', self::e(Economy::winnerPrize(100, 2)), ' coins. Prize payout automatically changes with this fee setting.</p>',
             '<label>Joining balance (new accounts)<input type="number" name="startCoins" min="0" max="100000000" required value="', self::e($c['startCoins']), '"></label>',
             '</div><p class="hint">Joining bonus is claimed once through the Android APK. Web accounts claim by signing in to the APK. Main play coins only. 0 disables grants. Device IDs are not hardware-attested.</p>',
-            '<p class="hint"><b>Win payout</b> controls how much the winner gets in Pool / Ludo / Carrom. ',
-            '200 = full pot (100 stake → 200 win). 180 = 100 stake → 180 win. The fee is part of the configured total entry. ',
+            '<p class="hint"><b>Pool / Ludo / Carrom</b> prize is the total entry pot after this fee percentage is retained. ',
+            'At 10%: 50 entry per player → 90 prize in 1v1; 100 entry → 180 prize. ',
             'Billiard poker still uses the jackpot table below.</p></div>';
         $names = array_values(array_slice($c['stakeNames'] ?? Economy::DEFAULTS['stakeNames'], 0, 8));
         while (count($names) < 8) {
@@ -2797,20 +2795,19 @@ CSS;
             $billiard[] = Economy::DEFAULTS['billiardStakes'][count($billiard)] ?? 100;
         }
         echo '<div class="card"><h2 style="margin:0 0 12px">Pool / Ludo / Carrom total entry</h2>',
-            '<p class="hint">The amount entered here is the exact per-player deduction. The house fee is split out of it. Exactly 8 levels.</p><div class="row">';
+            '<p class="hint">The amount entered here is the exact per-player entry. Exactly 8 levels.</p><div class="row">';
         foreach ($billiard as $i => $entry) {
-            $split = Economy::splitEntry((int) $entry, (int) $c['rakePercent']);
-            echo '<label>', self::e($names[$i] ?? ('Level ' . ($i + 1))), ' entry (fee included)<input type="number" name="billiardStakes[]" min="1" max="100000000" required value="', self::e($entry), '"><small class="muted">Stake ', self::e($split['stake']), ' + fee ', self::e($split['fee']), ' = ', self::e($entry), '</small></label>';
+            $prize = Economy::winnerPrize((int) $entry, 2);
+            echo '<label>', self::e($names[$i] ?? ('Level ' . ($i + 1))), ' entry<input type="number" name="billiardStakes[]" min="1" max="100000000" required value="', self::e($entry), '"><small class="muted">1v1 win: ', self::e($prize), '</small></label>';
         }
         echo '</div></div>';
         $poker = array_values(array_slice($c['pokerStakes'], 0, 8));
         while (count($poker) < 8) {
             $poker[] = Economy::DEFAULTS['pokerStakes'][count($poker)] ?? 100;
         }
-        echo '<div class="card"><h2 style="margin:0 0 12px">Billiard poker total entry</h2><p class="hint">The amount entered here is the exact per-player deduction; the house fee is split out of it.</p><div class="row">';
+        echo '<div class="card"><h2 style="margin:0 0 12px">Billiard poker total entry</h2><p class="hint">The amount entered here is the exact per-player deduction. Poker wins use the jackpot multipliers below.</p><div class="row">';
         foreach ($poker as $i => $entry) {
-            $split = Economy::splitEntry((int) $entry, (int) $c['rakePercent']);
-            echo '<label>', self::e($names[$i] ?? ('Level ' . ($i + 1))), ' entry (fee included)<input type="number" name="pokerStakes[]" min="1" max="100000000" required value="', self::e($entry), '"><small class="muted">Stake ', self::e($split['stake']), ' + fee ', self::e($split['fee']), ' = ', self::e($entry), '</small></label>';
+            echo '<label>', self::e($names[$i] ?? ('Level ' . ($i + 1))), ' entry<input type="number" name="pokerStakes[]" min="1" max="100000000" required value="', self::e($entry), '"></label>';
         }
         echo '</div></div>',
             '<div class="card"><h2 style="margin:0 0 12px">Daily login bonus (7 days)</h2><p class="hint">Day 1 = first claim, then day 2, … resets after day 7.</p>',

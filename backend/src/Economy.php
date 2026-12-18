@@ -16,9 +16,6 @@ final class Economy
     public const DEFAULTS = [
         // House fee as a percentage of the internal stake; deducted within total entry.
         'rakePercent' => 10,
-        // Winner prize for pot games (pool, ludo, carrom): stake × seats × (this ÷ 200).
-        // 200 = full pot (1v1 stake 100 → win 200). 180 = stake 100 → win 180.
-        'winPayoutPercent' => 180,
         // Total entry per player (including house fee) at each level.
         'billiardStakes' => [25, 50, 100, 300, 500, 1000, 5000, 10000],
         'pokerStakes' => [25, 50, 100, 300, 500, 1000, 5000, 10000],
@@ -128,10 +125,6 @@ final class Economy
         if (!is_int($start) || $start < 0 || $start > 100000000) {
             throw ApiError::badRequest('startCoins must be a whole number');
         }
-        $winPay = $c['winPayoutPercent'] ?? 200;
-        if (!is_int($winPay) || $winPay < 50 || $winPay > 300) {
-            throw ApiError::badRequest('winPayoutPercent must be between 50 and 300');
-        }
         $referral = $c['referralPercent'] ?? 0;
         if (!is_int($referral) || $referral < 0 || $referral > 50) {
             throw ApiError::badRequest('referralPercent must be a whole number from 0 to 50');
@@ -166,15 +159,16 @@ final class Economy
         return ['stake' => $stake, 'fee' => $entry - $stake, 'buyIn' => $entry];
     }
 
-    /** Winner prize in staked pot games (not billiard poker jackpot). */
-    public static function winnerPrize(int $stake, int $seats): int
+    /** Winner prize after the configured rake is removed from the total entry pool. */
+    public static function winnerPrize(int $entry, int $seats): int
     {
-        if ($stake <= 0 || $seats <= 0) {
+        if ($entry <= 0 || $seats <= 0) {
             return 0;
         }
-        $p = (int) self::config()['winPayoutPercent'];
-        $full = $stake * $seats;
-        $prize = intdiv($stake * $seats * $p, 200);
+        $c = self::config();
+        $full = $entry * $seats;
+        $keepPercent = 100 - (int) $c['rakePercent'];
+        $prize = intdiv($full * $keepPercent, 100);
         return min($full, max(0, $prize));
     }
 
@@ -290,7 +284,7 @@ final class Economy
                 $xs = array_column($c['jackpot'], 'x');
                 $level += ['minPrize' => $stake * min($xs), 'maxPrize' => $stake * max($xs)];
             } else {
-                $level += ['prize' => self::winnerPrize($stake, 2)];
+                $level += ['prize' => self::winnerPrize($bet['buyIn'], 2)];
             }
             $out[] = $level;
         }

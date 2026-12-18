@@ -779,13 +779,6 @@ class _LevelCard extends ConsumerWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(
-              t.stakeFeeBreakdown(level.stake, level.fee),
-              style: pcText(20, weight: FontWeight.w500),
-            ),
-          ),
           if (poker)
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),

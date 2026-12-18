@@ -282,7 +282,7 @@ final class RoomService
                 // What the wheel shows around the winning slice.
                 $meta['wheel'] = array_map(static fn (int $x): int => $x * $stake, array_column(Economy::config()['jackpot'], 'x'));
             } else {
-                $meta['prize'] = Economy::winnerPrize($stake, count($seated));
+                $meta['prize'] = Economy::winnerPrize($buyIn, count($seated));
             }
         }
         if ($game === 'billiard') {

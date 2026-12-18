@@ -454,8 +454,6 @@ class LobbyData {
       'LEGEND',
     ];
     const rakePercent = 10;
-    const winPayoutPercent = 180;
-
     int stakeFor(int entry) => (entry * 100 / (100 + rakePercent)).round();
 
     List<BetLevel> ladder({required bool poker}) {
@@ -471,7 +469,7 @@ class LobbyData {
               fee: fee,
               buyIn: stakes[i],
               players: poker ? 4 : 2,
-              prize: poker ? null : stake * 2 * winPayoutPercent ~/ 200,
+              prize: poker ? null : stakes[i] * 2 * (100 - rakePercent) ~/ 100,
               minPrize: poker ? stake * 3 : null,
               maxPrize: poker ? stake * 10000 : null,
             );
