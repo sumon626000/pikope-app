@@ -13,13 +13,14 @@ final class Api
 
     public static function handle(): never
     {
-        if (Http::method()==='POST' && Http::path()==='/webhooks/payme') {
+        if (Http::method()==='POST' && in_array(Http::path(),['/webhooks/payme','/webhooks/payme/demo'],true)) {
             try {
                 $raw=file_get_contents('php://input') ?: '';
                 if(strlen($raw)>65536)throw ApiError::badRequest('Callback too large.');
                 $body=json_decode($raw,true);
                 if(!is_array($body))throw ApiError::badRequest('Invalid callback.');
-                Payme::webhook($body);
+                if(Http::path()==='/webhooks/payme/demo')Payme::demoWebhook($body);
+                else Payme::webhook($body);
                 header('Content-Type: text/plain; charset=utf-8');exit('success');
             }catch(ApiError $e){Http::json(['error'=>$e->errorCode],$e->status);}
             catch(\Throwable){Http::json(['error'=>'verification_unavailable'],503);}

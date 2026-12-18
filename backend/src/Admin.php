@@ -38,6 +38,10 @@ final class Admin
             self::requireCsrf($csrf);
             AdminAudit::start($path);
             switch ($path) {
+                case '/admin/payme/demo':
+                    try {$message=Payme::demoCheckout((string)($_POST['method']??''));}
+                    catch(ApiError $e){self::fail($e->getMessage(),'/admin/payme');}
+                    self::back('/admin/payme',$message);
                 case '/admin/payme/save':
                     $c=Payme::config();
                     foreach(['merchantCode','secretKey','bkashType','nagadType','cashierHosts'] as $key) {
@@ -2281,6 +2285,9 @@ CSS;
             '<div class="card"><h2>Payme connection</h2><p>Webhook: <code>',self::e(rtrim(Config::get('APP_URL',''),'/').'/webhooks/payme'),'</code></p>',
             '<p>Payme callback IPs: 16.163.88.85, 54.46.98.55. Callbacks require a valid signature and independent payment verification.</p>',
             '<form method="post" action="',self::e($base),'/admin/payme/check">',self::csrfField($csrf),'<button>Check connection from this server</button></form></div>',
+            '<div class="card"><h2>Unpaid checkout diagnostic</h2><p>Creates a 100 BDT test order only. No money is sent and no coins are credited. Do not pay diagnostic orders.</p>',
+            '<form method="post" action="',self::e($base),'/admin/payme/demo">',self::csrfField($csrf),
+            '<label>Payment method<select name="method"><option value="bkash">bKash</option><option value="nagad">Nagad</option></select></label><button>Create unpaid 100 BDT demo</button></form></div>',
             '<h2>Payme deposits</h2>',self::tableScrollOpen(),'<table><tr><th>Order<th>Player<th>BDT<th>Coins<th>Status<th>Credited</tr>';
         ChaoPaoPay::ensureTable();
         foreach(Db::all("SELECT * FROM chaopaopay_deposits WHERE order_id LIKE 'PM-%' ORDER BY id DESC LIMIT 100") as $r)echo '<tr><td>',self::e($r['order_id']),'<td>#',(int)$r['user_id'],'<td>',(int)$r['bdt_amount'],'<td>',(int)$r['coins'],'<td>',self::e($r['status']),'<td>',(int)$r['credited']?'Yes':'No','</tr>';

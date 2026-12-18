@@ -60,6 +60,10 @@ final class Payme
             if($diagnostic && $whitelist && preg_match('/\bip:\s*([0-9a-fA-F:.]+)\s+not in whitelist/i',(string)$r['message'],$m) && filter_var($m[1],FILTER_VALIDATE_IP)) {
                 throw ApiError::conflict('Payme requires this server outgoing IP in the merchant whitelist: '.$m[1], 'payme_ip_whitelist');
             }
+            if($diagnostic && is_array($r)) {
+                $message=mb_substr(str_replace([$c['secretKey'],$c['merchantCode']], '[redacted]',strip_tags((string)($r['message']??$r['msg']??'Request failed'))),0,240);
+                throw ApiError::conflict('Payme diagnostic: '.$message,'payme_gateway');
+            }
             throw ApiError::conflict($whitelist?'Payme server IP is not whitelisted. Ask the administrator to check the gateway connection.':'Payme could not complete this request. Please try again.', $whitelist?'payme_ip_whitelist':'payme_gateway');
         }
         return $r;
@@ -72,6 +76,28 @@ final class Payme
         return 'Payme Bangladesh/BDT connection verified. No payment was created.';
     }
 
+    /** Admin diagnostic only: a fixed 100 BDT unpaid order, never a payout or wallet credit. */
+    public static function demoCheckout(string $method): string
+    {
+        if(!in_array($method,['bkash','nagad'],true))throw ApiError::badRequest('Payme supports bKash and Nagad demos only.');
+        $c=self::config();$order='TEST-'.bin2hex(random_bytes(12));$base=rtrim(Config::get('APP_URL',''),'/');
+        if(!str_starts_with($base,'https://'))throw ApiError::badRequest('HTTPS callback URL is required.');
+        $r=self::request('payin',['order_no'=>$order,'order_amount'=>'100','pay_type'=>$c[$method.'Type'],
+            'notify_url'=>$base.'/webhooks/payme/demo'],true);
+        self::validate($r,['order_id'=>$order,'method_code'=>$method==='bkash'?101:102,'bdt_amount'=>100],$c['merchantCode'],false,true);
+        $url=self::checkoutUrl((string)($r['pay_url']??''),$c['cashierHosts']);
+        return $method.' 100 BDT unpaid demo created. Order: '.$order.'. Cashier host: '.parse_url($url,PHP_URL_HOST).'. No money sent or coins credited.';
+    }
+
+    public static function demoWebhook(array $body): void
+    {
+        $r=$body['transdata']??null;$c=self::config();
+        if(!is_array($r) || !self::verify($r,(string)($body['sign']??''),$c['secretKey'])
+            || !str_starts_with((string)($r['order_no']??''),'TEST-') || ($r['merchant_code']??'')!==$c['merchantCode']
+            || ($r['country_code']??'')!=='BD')throw new ApiError(400,'invalid_signature','Invalid demo callback.');
+        // Diagnostic orders do not belong to any player and can never credit a wallet.
+    }
+
     public static function money(mixed $value): int
     {
         if(!is_int($value) && !is_string($value)) throw ApiError::badRequest('Invalid Payme amount.');
@@ -81,9 +107,9 @@ final class Payme
         return (int)$m[1]*100+(int)substr($fraction,0,2);
     }
 
-    public static function validate(array $r,array $row,string $merchant,bool $completed=false): void
+    public static function validate(array $r,array $row,string $merchant,bool $completed=false,bool $demo=false): void
     {
-        if(($r['order_no']??'')!==$row['order_id'] || !str_starts_with($row['order_id'],'PM-')
+        if(($r['order_no']??'')!==$row['order_id'] || !str_starts_with($row['order_id'],$demo?'TEST-':'PM-')
             || ($r['merchant_code']??'')!==$merchant || ($r['country_code']??'')!=='BD'
             || !in_array($r['pay_type']??'',self::TYPES,true)
             || !str_starts_with($r['pay_type'],(int)$row['method_code']===101?'bkash':'nagad')
