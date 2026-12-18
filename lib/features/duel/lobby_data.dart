@@ -146,7 +146,7 @@ class CoinDepositConfig {
     required this.manualEnabled,
     required this.autoEnabled,
     this.chaoPaoEnabled = false,
-    this.localPaymentMethods = const [101,102],
+    this.localPaymentMethods = const [101, 102],
     this.cryptoEnabled = false,
     required this.minBdt,
     required this.maxBdt,
@@ -187,7 +187,11 @@ class CoinDepositConfig {
           j['manualEnabled'] as bool? ?? j['enabled'] as bool? ?? false,
       autoEnabled: j['autoEnabled'] as bool? ?? false,
       chaoPaoEnabled: j['chaoPaoEnabled'] as bool? ?? false,
-      localPaymentMethods: (j['localPaymentMethods'] as List? ?? const [101,102]).whereType<int>().where((method) => method == 101 || method == 102).toList(),
+      localPaymentMethods:
+          (j['localPaymentMethods'] as List? ?? const [101, 102])
+              .whereType<int>()
+              .where((method) => method == 101 || method == 102)
+              .toList(),
       cryptoEnabled: j['cryptoEnabled'] as bool? ?? false,
       minBdt: j['minBdt'] as int? ?? 100,
       maxBdt: j['maxBdt'] as int? ?? 50000,
@@ -452,22 +456,26 @@ class LobbyData {
     const rakePercent = 10;
     const winPayoutPercent = 180;
 
-    int fee(int stake) => (stake * rakePercent + 99) ~/ 100;
+    int stakeFor(int entry) => (entry * 100 / (100 + rakePercent)).round();
 
     List<BetLevel> ladder({required bool poker}) {
       return [
         for (var i = 0; i < stakes.length; i++)
-          BetLevel(
-            level: i + 1,
-            name: names[i],
-            stake: stakes[i],
-            fee: fee(stakes[i]),
-            buyIn: stakes[i] + fee(stakes[i]),
-            players: poker ? 4 : 2,
-            prize: poker ? null : stakes[i] * 2 * winPayoutPercent ~/ 200,
-            minPrize: poker ? stakes[i] * 3 : null,
-            maxPrize: poker ? stakes[i] * 10000 : null,
-          ),
+          (() {
+            final stake = stakeFor(stakes[i]);
+            final fee = stakes[i] - stake;
+            return BetLevel(
+              level: i + 1,
+              name: names[i],
+              stake: stake,
+              fee: fee,
+              buyIn: stakes[i],
+              players: poker ? 4 : 2,
+              prize: poker ? null : stake * 2 * winPayoutPercent ~/ 200,
+              minPrize: poker ? stake * 3 : null,
+              maxPrize: poker ? stake * 10000 : null,
+            );
+          })(),
       ];
     }
 

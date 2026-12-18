@@ -14,12 +14,12 @@ namespace App;
 final class Economy
 {
     public const DEFAULTS = [
-        // House fee charged on top of the stake, in percent.
+        // House fee as a percentage of the internal stake; deducted within total entry.
         'rakePercent' => 10,
         // Winner prize for pot games (pool, ludo, carrom): stake × seats × (this ÷ 200).
         // 200 = full pot (1v1 stake 100 → win 200). 180 = stake 100 → win 180.
         'winPayoutPercent' => 180,
-        // Stake per player at each level. Entry = stake + house fee.
+        // Total entry per player (including house fee) at each level.
         'billiardStakes' => [25, 50, 100, 300, 500, 1000, 5000, 10000],
         'pokerStakes' => [25, 50, 100, 300, 500, 1000, 5000, 10000],
         'stakeNames' => ['ROOKIE', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'DIAMOND', 'ROYAL', 'LEGEND'],
@@ -144,9 +144,26 @@ final class Economy
         self::$config = null;
     }
 
-    public static function fee(int $stake): int
+    public static function fee(int $entry): int
     {
-        return (int) ceil($stake * self::config()['rakePercent'] / 100);
+        return self::splitEntry($entry)['fee'];
+    }
+
+    /**
+     * Split a configured total entry into stake and house fee. Whole coins mean
+     * the effective fee rate can differ slightly for small entries.
+     * @return array{stake:int,fee:int,buyIn:int}
+     */
+    public static function splitEntry(int $entry, ?int $rakePercent = null): array
+    {
+        $entry = max(0, $entry);
+        $rake = $rakePercent ?? (int) self::config()['rakePercent'];
+        $denominator = 100 + max(0, $rake);
+        $stake = $denominator > 0
+            ? intdiv($entry * 100 + intdiv($denominator, 2), $denominator)
+            : $entry;
+        $stake = min($entry, $stake);
+        return ['stake' => $stake, 'fee' => $entry - $stake, 'buyIn' => $entry];
     }
 
     /** Winner prize in staked pot games (not billiard poker jackpot). */
@@ -259,14 +276,15 @@ final class Economy
         $c = self::config();
         $out = [];
         $names = self::config()['stakeNames'] ?? self::DEFAULTS['stakeNames'];
-        foreach ($c[$mode === 'poker' ? 'pokerStakes' : 'billiardStakes'] as $i => $stake) {
-            $fee = self::fee($stake);
+        foreach ($c[$mode === 'poker' ? 'pokerStakes' : 'billiardStakes'] as $i => $entry) {
+            $bet = self::splitEntry((int) $entry, (int) $c['rakePercent']);
+            $stake = $bet['stake'];
             $level = [
                 'level' => $i,
                 'name' => (string) ($names[$i] ?? ('LEVEL ' . ($i + 1))),
                 'stake' => $stake,
-                'fee' => $fee,
-                'buyIn' => $stake + $fee,
+                'fee' => $bet['fee'],
+                'buyIn' => $bet['buyIn'],
             ];
             if ($mode === 'poker') {
                 $xs = array_column($c['jackpot'], 'x');
